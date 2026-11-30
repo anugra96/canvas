@@ -421,7 +421,7 @@ export function generateTableRow(
   const keys = keyColumns(definition)
   const row: TableRow = {}
   for (const column of definition.columns) {
-    if (column.generated || column.default !== undefined || column.identity !== undefined) {
+    if (column.generated) {
       row[column.name] = null
       continue
     }
@@ -453,6 +453,10 @@ export function generateTableRow(
         row[column.name] = nextTextKey(existingRows, column.name, classification.length)
         continue
       }
+    }
+    if (column.default !== undefined || column.identity !== undefined) {
+      row[column.name] = null
+      continue
     }
     if (classification.kind === 'enum') {
       row[column.name] = context.enumValues.get(classification.name)?.[0] ?? null

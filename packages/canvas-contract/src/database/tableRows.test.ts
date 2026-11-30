@@ -268,7 +268,9 @@ describe('generateTableRow', () => {
     const parentRows = [{ id: '7' }]
     const table = definition(
       [
-        column('id', 'integer', { nullable: false }),
+        column('id', 'integer', { nullable: false, identity: 'by_default' }),
+        column('uid', 'uuid', { nullable: false, default: 'gen_random_uuid()' }),
+        column('rank', 'bigint', { nullable: false, identity: 'by_default' }),
         column('parent_id', 'integer'),
         column('label', 'text', { nullable: false }),
         column('code', 'varchar(10)', { nullable: false }),
@@ -287,7 +289,12 @@ describe('generateTableRow', () => {
       ],
       {
         primaryKey: { columns: ['id'] },
-        uniques: [{ columns: ['label'] }, { columns: ['code'] }],
+        uniques: [
+          { columns: ['label'] },
+          { columns: ['code'] },
+          { columns: ['uid'] },
+          { columns: ['rank'] },
+        ],
         foreignKeys: [{
           columns: ['parent_id'],
           references: { schema: 'public', table: 'parent', columns: ['id'] },
@@ -303,16 +310,21 @@ describe('generateTableRow', () => {
 
     const first = generateTableRow(table, context, [])
     expect(first).toMatchObject({
+      id: '1',
+      rank: '1',
       parent_id: '7',
       status: 'open',
       kind: null,
       seq: null,
       doubled: null,
     })
+    expect(first.uid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
     expect(validateTableRows(table, [first], context).rows[0]?.valid).toBe(true)
 
     const second = generateTableRow(table, context, [first])
-    expect(second.id).not.toBe(first.id)
+    expect(second.id).toBe('2')
+    expect(second.rank).toBe('2')
+    expect(second.uid).not.toBe(first.uid)
     expect(validateTableRows(table, [first, second], context).validCount).toBe(2)
   })
 })
