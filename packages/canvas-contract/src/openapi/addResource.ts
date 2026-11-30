@@ -3,11 +3,61 @@ import { createNodeId, type CanvasNode, type JsonCanvas } from '../jsonCanvas'
 import type { JsonObject } from './types'
 import { placeNewApiCards, type ApiSizeMap } from './layout'
 
+export const API_RESOURCE_OPERATIONS = ['list', 'get', 'create', 'update', 'delete'] as const
+
+export type ApiResourceOperation = (typeof API_RESOURCE_OPERATIONS)[number]
+
+export const DEFAULT_API_RESOURCE_OPERATIONS: readonly ApiResourceOperation[] = ['list', 'get', 'create']
+
+type ApiResourceSchemaSuffix = '' | 'List' | 'Create' | 'Update'
+
+export interface ApiResourceScaffold {
+  endpoints: Array<{
+    operation: ApiResourceOperation
+    method: string
+    item: boolean
+  }>
+  schemas: ApiResourceSchemaSuffix[]
+}
+
+const ENDPOINT_ORDER: readonly ApiResourceOperation[] = ['list', 'create', 'get', 'update', 'delete']
+
+const OPERATION_ENDPOINTS: Record<ApiResourceOperation, { method: string; item: boolean }> = {
+  list: { method: 'GET', item: false },
+  get: { method: 'GET', item: true },
+  create: { method: 'POST', item: false },
+  update: { method: 'PATCH', item: true },
+  delete: { method: 'DELETE', item: true },
+}
+
+const OPERATION_SCHEMAS: Record<ApiResourceOperation, ApiResourceSchemaSuffix[]> = {
+  list: ['', 'List'],
+  get: [''],
+  create: ['', 'Create'],
+  update: ['', 'Update'],
+  delete: [],
+}
+
+export function apiResourceScaffold(
+  operations: readonly ApiResourceOperation[] = API_RESOURCE_OPERATIONS,
+): ApiResourceScaffold {
+  const selected = ENDPOINT_ORDER.filter((operation) => operations.includes(operation))
+  const schemaSet = new Set<ApiResourceSchemaSuffix>()
+  for (const operation of selected) {
+    for (const suffix of OPERATION_SCHEMAS[operation]) schemaSet.add(suffix)
+  }
+  return {
+    endpoints: selected.map((operation) => ({ operation, ...OPERATION_ENDPOINTS[operation] })),
+    schemas: (['', 'List', 'Create', 'Update'] as const).filter((suffix) => schemaSet.has(suffix)),
+  }
+}
+
 export interface AddApiResourceInput {
   singular: string
   plural: string
   pathPrefix: string
   idParameter: string
+  operations?: ApiResourceOperation[]
 }
 
 export interface AddApiResourceResult {
@@ -81,14 +131,16 @@ export function addApiResource(
   const prefix = normalizePrefix(input.pathPrefix)
   const idParameter = input.idParameter.trim()
   const name = pascal(singular)
+  const scaffold = apiResourceScaffold(input.operations ?? API_RESOURCE_OPERATIONS)
   const errors: string[] = []
   if (!singular || !plural || !idParameter) errors.push('Singular name, plural name, and id parameter are required.')
+  if (input.operations && scaffold.endpoints.length === 0) errors.push('Choose at least one operation.')
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) errors.push('Singular name must contain letters or numbers.')
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(idParameter)) errors.push('Id parameter must be a valid parameter name.')
 
   const nodes = canvas.nodes ?? []
   const existingNames = new Set(nodes.map((node) => field(node, 'name')).filter(Boolean))
-  const schemaNames = [`${name}`, `${name}Create`, `${name}Update`, `${name}List`]
+  const schemaNames = scaffold.schemas.map((suffix) => `${name}${suffix}`)
   for (const candidate of [singular, plural]) {
     if (existingNames.has(candidate)) errors.push(`The name "${candidate}" already exists.`)
   }
@@ -97,13 +149,10 @@ export function addApiResource(
   }
   const collectionPath = `${prefix}/${plural}`
   const itemPath = `${collectionPath}/{${idParameter}}`
-  const pairs: Array<[string, string]> = [
-    ['GET', collectionPath],
-    ['POST', collectionPath],
-    ['GET', itemPath],
-    ['PATCH', itemPath],
-    ['DELETE', itemPath],
-  ]
+  const pairs: Array<[string, string]> = scaffold.endpoints.map((endpoint) => [
+    endpoint.method,
+    endpoint.item ? itemPath : collectionPath,
+  ])
   for (const [method, path] of pairs) {
     if (nodes.some((node) => getEntityMeta(node)?.entityType === 'endpoint'
       && field(node, 'method').toUpperCase() === method
@@ -297,6 +346,8 @@ export function addApiResource(
   for (const [node, schemaName] of schemaPlan) {
     node.app = { ...(node.app ?? {}), fields: { ...(getEntityMeta(node)?.fields ?? {}), name: schemaName } }
   }
-  const additions = [resource, ...endpointNodes, ...schemaPlan.map(([node]) => node)]
+  const selectedSchemaNames = new Set(schemaNames)
+  const schemaAdditions = schemaPlan.filter(([node]) => selectedSchemaNames.has(field(node, 'name')))
+  const additions = [resource, ...endpointNodes, ...schemaAdditions.map(([node]) => node)]
   return { nodes: placeNewApiCards(canvas, additions, sizes), errors: [] }
 }

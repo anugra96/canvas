@@ -8159,6 +8159,39 @@ select {
   font-size: 11px;
 }
 
+.add-resource-operations {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.add-resource-operations legend {
+  margin-bottom: 6px;
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.add-resource-operation-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.add-resource-operation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text);
+  font-size: 12px;
+}
+
+.add-resource-preview {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
 .focus-title-line {
   display: flex;
   align-items: center;

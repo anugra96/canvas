@@ -1,7 +1,21 @@
 import { Boxes, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import type { AddApiResourceInput } from '@canvas/contract'
+import {
+  API_RESOURCE_OPERATIONS,
+  DEFAULT_API_RESOURCE_OPERATIONS,
+  apiResourceScaffold,
+  type AddApiResourceInput,
+  type ApiResourceOperation,
+} from '@canvas/contract'
+
+const OPERATION_LABELS: Record<ApiResourceOperation, string> = {
+  list: 'List',
+  get: 'Get',
+  create: 'Create',
+  update: 'Update',
+  delete: 'Delete',
+}
 
 export function AddResourceDialog({
   initialPrefix,
@@ -18,8 +32,10 @@ export function AddResourceDialog({
   const [prefix, setPrefix] = useState(initialPrefix)
   const [idParameter, setIdParameter] = useState('')
   const [idEdited, setIdEdited] = useState(false)
+  const [operations, setOperations] = useState<ApiResourceOperation[]>([...DEFAULT_API_RESOURCE_OPERATIONS])
   const [errors, setErrors] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
+  const scaffold = apiResourceScaffold(operations)
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -50,6 +66,12 @@ export function AddResourceDialog({
     }
   }
 
+  function toggleOperation(operation: ApiResourceOperation) {
+    setOperations((current) => API_RESOURCE_OPERATIONS.filter((candidate) => (
+      candidate === operation ? !current.includes(candidate) : current.includes(candidate)
+    )))
+  }
+
   return (
     <div
       className="name-backdrop"
@@ -64,7 +86,7 @@ export function AddResourceDialog({
         aria-label="Add resource"
         onSubmit={(event) => {
           event.preventDefault()
-          const nextErrors = onSubmit({ singular, plural, pathPrefix: prefix, idParameter })
+          const nextErrors = onSubmit({ singular, plural, pathPrefix: prefix, idParameter, operations })
           if (nextErrors.length === 0) onClose()
           else setErrors(nextErrors)
         }}
@@ -124,24 +146,45 @@ export function AddResourceDialog({
           </label>
         </div>
 
+        <fieldset className="add-resource-operations">
+          <legend>Operations</legend>
+          <div className="add-resource-operation-list">
+            {API_RESOURCE_OPERATIONS.map((operation) => (
+              <label key={operation} className="add-resource-operation">
+                <input
+                  type="checkbox"
+                  checked={operations.includes(operation)}
+                  onChange={() => toggleOperation(operation)}
+                />
+                {OPERATION_LABELS[operation]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <p className="add-resource-preview" aria-live="polite">
+          Creates {scaffold.endpoints.length} endpoints and {scaffold.schemas.length} schemas
+        </p>
+
         {errors.length > 0 && (
           <div className="alert" role="alert">
             {errors.map((error) => <div key={error}>{error}</div>)}
           </div>
         )}
-        {(!singular.trim() || !plural.trim() || !idParameter.trim()) && (
+        {(!singular.trim() || !plural.trim() || !idParameter.trim() || operations.length === 0) && (
           <p className="add-resource-hint" role="status">
             {[
               !singular.trim() ? 'Enter a singular name.' : '',
               !plural.trim() ? 'Enter a plural name.' : '',
               !idParameter.trim() ? 'Enter an id parameter name.' : '',
+              operations.length === 0 ? 'Choose at least one operation.' : '',
             ].filter(Boolean).join(' ')}
           </p>
         )}
 
         <div className="name-dialog-actions">
           <button type="button" className="button" onClick={onClose}>Cancel</button>
-          <button type="submit" className="button primary" disabled={!singular.trim() || !plural.trim() || !idParameter.trim()}>
+          <button type="submit" className="button primary" disabled={!singular.trim() || !plural.trim() || !idParameter.trim() || operations.length === 0}>
             Add resource
           </button>
         </div>
