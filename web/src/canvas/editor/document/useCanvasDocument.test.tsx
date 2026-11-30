@@ -432,6 +432,43 @@ describe('useCanvasDocument leaving guard', () => {
     expect(harness.result.current.leavePrompt).toBeNull()
   })
 
+  it('saves a conflict-free merge before leaving instead of asking for a resolution', async () => {
+    const baseCanvas = { ...emptyProfiled(), nodes: node('a', 'base') }
+    const localCanvas = { ...emptyProfiled(), nodes: node('a', 'local') }
+    const remoteCanvas = {
+      ...emptyProfiled(),
+      nodes: nodesWith(node('a', 'base'), node('b', 'remote')),
+    }
+    let calls = 0
+    const saveCanvas = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) throw new CanvasConflictError(documentWith(remoteCanvas, 'etag-remote'))
+      throw new TypeError('fetch failed')
+    })
+    const localFlow = toFlowCanvas(localCanvas, DEFAULT_ONTOLOGY)
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      nodes: localFlow.nodes,
+      edges: localFlow.edges,
+      saveCanvas,
+    })
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.conflicts).toEqual([])
+    expect(harness.result.current.dirty).toBe(true)
+
+    await act(async () => {
+      await harness.result.current.back()
+    })
+
+    expect(saveCanvas).toHaveBeenCalledTimes(2)
+    expect(harness.onBack).not.toHaveBeenCalled()
+    expect(harness.result.current.leavePrompt).toContain('Offline')
+    expect(harness.result.current.notice).not.toBe('Choose Keep mine or Load latest before leaving.')
+  })
+
   it('leaves only when the user explicitly discards unsaved work', async () => {
     const saveCanvas = vi.fn(async () => {
       throw new TypeError('fetch failed')

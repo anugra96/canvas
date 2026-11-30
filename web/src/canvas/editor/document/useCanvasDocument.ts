@@ -184,13 +184,14 @@ export function useCanvasDocument({
     setDistrictsEnabled(canvasDistrictsEnabled(merged.canvas))
     setDatabaseTarget(canvasDatabaseTarget(merged.canvas))
     setSuppressions(() => readValidationSuppressions(merged.canvas))
-    setPendingLocal(local)
     if (merged.conflicts.length > 0) {
+      setPendingLocal(local)
       setConflicts(merged.conflicts)
       setDirty(false)
       setStatus('conflict')
       setNotice('Another editor changed the same content. Choose a resolution.')
     } else {
+      setPendingLocal(null)
       setConflicts([])
       setDirty(true)
       setStatus('dirty')
@@ -312,7 +313,7 @@ export function useCanvasDocument({
   const requestLeave = useCallback(async (action: () => void) => {
     leaveActionRef.current = action
     setLeavePrompt(null)
-    if (conflicts.length > 0 || pendingLocal !== null) {
+    if (conflicts.length > 0) {
       leaveActionRef.current = null
       setNotice('Choose Keep mine or Load latest before leaving.')
       return
@@ -335,7 +336,7 @@ export function useCanvasDocument({
       return
     }
     setLeavePrompt(outcome.reason)
-  }, [conflicts.length, hasUnsavedWork, pendingLocal, runSave])
+  }, [conflicts.length, hasUnsavedWork, runSave])
 
   // The browser's Back/Forward goes through the same leave flow as the All canvases button.
   const guardStateRef = useRef({ hasUnsavedWork, requestLeave })
