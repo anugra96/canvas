@@ -711,6 +711,38 @@ describe('useCanvasDocument leaving guard', () => {
     expect(harness.result.current.notice).not.toBe('Choose Keep mine or Load latest before leaving.')
   })
 
+  it('keeps a pending leave when Save now succeeds and keeps the dialog when it fails', async () => {
+    let calls = 0
+    const saveCanvas = vi.fn(async () => {
+      calls += 1
+      if (calls <= 2) throw new TypeError('fetch failed')
+      return documentWith(emptyProfiled(), 'etag-saved')
+    })
+    const harness = createHarness({
+      document: documentWith(emptyProfiled()),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.markDirty())
+    await act(async () => {
+      await harness.result.current.back()
+    })
+    expect(harness.result.current.leavePrompt).toContain('Offline')
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.leavePrompt).toContain('Offline')
+    expect(harness.onBack).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.onBack).toHaveBeenCalledTimes(1)
+    expect(harness.result.current.leavePrompt).toBeNull()
+    expect(harness.result.current.status).toBe('saved')
+  })
+
   it('leaves only when the user explicitly discards unsaved work', async () => {
     const saveCanvas = vi.fn(async () => {
       throw new TypeError('fetch failed')

@@ -292,7 +292,9 @@ export function useCanvasDocument({
             setConflicts([])
             setPendingLocal(null)
             setLeavePrompt(null)
+            const pendingLeave = leaveActionRef.current
             leaveActionRef.current = null
+            pendingLeave?.()
             return { kind: 'saved', document: saved }
           }
           setDirty(true)
@@ -384,8 +386,10 @@ export function useCanvasDocument({
     }
     const outcome = await runSave()
     if (outcome.kind === 'saved') {
-      leaveActionRef.current = null
-      action()
+      if (leaveActionRef.current) {
+        leaveActionRef.current = null
+        action()
+      }
       return
     }
     if (outcome.kind === 'conflict') {
