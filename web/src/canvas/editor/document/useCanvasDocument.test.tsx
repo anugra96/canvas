@@ -53,6 +53,7 @@ function createHarness(input: {
   nodes?: CanvasFlowNode[]
   edges?: CanvasFlowEdge[]
   saveCanvas: (...args: unknown[]) => Promise<CanvasDocument>
+  client?: Record<string, unknown>
 }) {
   const setNodes = vi.fn()
   const setEdges = vi.fn()
@@ -61,7 +62,7 @@ function createHarness(input: {
   const onBack = vi.fn()
   const base: Omit<HarnessInput, 'nodes' | 'edges'> = {
     document: input.document,
-    client: { saveCanvas: input.saveCanvas },
+    client: { saveCanvas: input.saveCanvas, ...input.client } as never,
     onBack,
   }
   const hookInput = (props: HarnessInput) => ({
@@ -341,6 +342,60 @@ describe('useCanvasDocument app settings conflicts', () => {
       expect.objectContaining({ kind: 'setting', id: 'target' }),
     ])
     expect(harness.result.current.databaseTarget).toBe('dynamodb')
+  })
+})
+
+describe('useCanvasDocument conflict actions', () => {
+  it('points rename, download, and Save now at the conflict resolution', async () => {
+    const baseCanvas = { ...emptyProfiled(), nodes: node('a', 'base') }
+    const localCanvas = { ...emptyProfiled(), nodes: node('a', 'local') }
+    const remoteCanvas = { ...emptyProfiled(), nodes: node('a', 'remote') }
+    const remote = documentWith(remoteCanvas, 'etag-remote')
+    const saveCanvas = vi.fn(async () => {
+      throw new CanvasConflictError(remote)
+    })
+    const renameCanvas = vi.fn()
+    const downloadCanvas = vi.fn()
+    const localFlow = toFlowCanvas(localCanvas, DEFAULT_ONTOLOGY)
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      nodes: localFlow.nodes,
+      edges: localFlow.edges,
+      saveCanvas,
+      client: { renameCanvas, downloadCanvas },
+    })
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.conflicts).toHaveLength(1)
+
+    const actions = [
+      {
+        name: 'rename',
+        run: () => harness.result.current.renameCanvas('New title'),
+        client: renameCanvas,
+      },
+      {
+        name: 'download',
+        run: () => harness.result.current.download(),
+        client: downloadCanvas,
+      },
+      {
+        name: 'save now',
+        run: () => harness.result.current.save(),
+        client: saveCanvas,
+      },
+    ]
+    for (const action of actions) {
+      act(() => harness.result.current.setNotice(''))
+      await act(async () => {
+        await action.run()
+      })
+      expect(action.client).toHaveBeenCalledTimes(action.name === 'save now' ? 1 : 0)
+      expect(harness.result.current.notice).toBe('Choose Keep mine or Load latest first.')
+      expect(harness.result.current.error).toBe('')
+    }
   })
 })
 

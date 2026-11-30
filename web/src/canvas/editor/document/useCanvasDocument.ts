@@ -348,7 +348,10 @@ export function useCanvasDocument({
   }, [performSave])
 
   const save = useCallback((canvasOverride?: JsonCanvas, etagOverride?: string) => {
-    if (conflicts.length > 0 && !canvasOverride) return Promise.resolve(null)
+    if (conflicts.length > 0 && !canvasOverride) {
+      setNotice('Choose Keep mine or Load latest first.')
+      return Promise.resolve(null)
+    }
     return runSave(canvasOverride, etagOverride).then((outcome) => (
       outcome.kind === 'saved' ? outcome.document : null
     ))
