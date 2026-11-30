@@ -294,17 +294,18 @@ export class S3CanvasStore implements CanvasStore {
       ...current.document,
       deletedAt: now(),
     }
+    // Archive before hiding the live object so a failed copy leaves a retryable canvas.
+    await this.client.send(new CopyObjectCommand({
+      Bucket: this.bucket,
+      CopySource: `${this.bucket}/${objectKey(tenantId, id)}`,
+      Key: deletedObjectKey(tenantId, id),
+    }))
     try {
       await this.writeDocument(tenantId, claimed, { ifMatch: current.etag })
     } catch (error) {
       if (!isPreconditionFailed(error)) throw error
       await this.latestAfterPrecondition(tenantId, id)
     }
-    await this.client.send(new CopyObjectCommand({
-      Bucket: this.bucket,
-      CopySource: `${this.bucket}/${objectKey(tenantId, id)}`,
-      Key: deletedObjectKey(tenantId, id),
-    }))
     await this.client.send(new DeleteObjectCommand({
       Bucket: this.bucket,
       Key: objectKey(tenantId, id),

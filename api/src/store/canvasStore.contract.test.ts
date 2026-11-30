@@ -64,6 +64,8 @@ function fakeS3() {
   let waiting: Array<() => void> = []
   let reads = 0
   let holdReads = false
+  let failCopies = 0
+  let failClaims = 0
 
   const client = {
     async send(command: { constructor: { name: string }; input: Record<string, unknown> }) {
@@ -78,6 +80,10 @@ function fakeS3() {
           throw preconditionFailed()
         }
         const body = String(command.input.Body)
+        if (failClaims > 0 && body.includes('"deletedAt"')) {
+          failClaims -= 1
+          throw preconditionFailed()
+        }
         const etag = md5Etag(body)
         objects.set(key, { body, etag })
         return { ETag: etag }
@@ -104,6 +110,10 @@ function fakeS3() {
         return { Body: { transformToString: async () => object.body }, ETag: object.etag }
       }
       if (name === 'CopyObjectCommand') {
+        if (failCopies > 0) {
+          failCopies -= 1
+          throw new Error('archive unavailable')
+        }
         const source = String(command.input.CopySource).replace(/^[^/]+\//, '')
         const original = objects.get(source)
         if (original === undefined) throw new Error(`Missing copy source ${source}`)
@@ -135,6 +145,15 @@ function fakeS3() {
       reads = 0
       holdReads = true
     },
+    failNextArchiveCopy() {
+      failCopies += 1
+    },
+    failNextClaim() {
+      failClaims += 1
+    },
+    objectKeys() {
+      return [...objects.keys()]
+    },
   }
 }
 
@@ -143,6 +162,9 @@ interface Adapter {
   store: CanvasStore
   puts?: Array<Record<string, unknown>>
   beginRace?: () => void
+  failNextArchiveCopy?: () => void
+  failNextClaim?: () => void
+  objectKeys?: () => string[]
   cleanup: () => Promise<void>
 }
 
@@ -178,6 +200,9 @@ const adapters: Array<{
         store: new S3CanvasStore({ bucket: 'canvas-contract' }, fake.client),
         puts: fake.puts,
         beginRace: fake.beginRace,
+        failNextArchiveCopy: fake.failNextArchiveCopy,
+        failNextClaim: fake.failNextClaim,
+        objectKeys: fake.objectKeys,
         cleanup: async () => undefined,
       }
     },
@@ -283,6 +308,56 @@ describe.each(adapters)('$name canvas store contract', ({ make }) => {
       expect(stored?.title).toBe('Original')
       expect(stored?.canvas).toEqual(canvas('original'))
       expect(await adapter.store.list('app')).toHaveLength(1)
+    } finally {
+      await adapter.cleanup()
+    }
+  })
+
+  it('keeps a canvas live when the archive copy fails and removes it on retry', async () => {
+    const adapter = await make()
+    if (!adapter.failNextArchiveCopy) {
+      await adapter.cleanup()
+      return
+    }
+    try {
+      const created = await adapter.store.create('app', 'Half-way archive', principal)
+      adapter.failNextArchiveCopy()
+
+      await expect(adapter.store.remove('app', created.id, created.etag))
+        .rejects.toThrow('archive unavailable')
+
+      const stored = await adapter.store.get('app', created.id)
+      expect(stored?.etag).toBe(created.etag)
+      expect(await adapter.store.list('app')).toHaveLength(1)
+
+      await adapter.store.remove('app', created.id, created.etag)
+      expect(await adapter.store.get('app', created.id)).toBeNull()
+      expect(await adapter.store.list('app')).toHaveLength(0)
+    } finally {
+      await adapter.cleanup()
+    }
+  })
+
+  it('keeps the archive copy and the live canvas when the remove claim fails', async () => {
+    const adapter = await make()
+    if (!adapter.failNextClaim || !adapter.objectKeys) {
+      await adapter.cleanup()
+      return
+    }
+    try {
+      const created = await adapter.store.create('app', 'Half-way claim', principal)
+      adapter.failNextClaim()
+
+      await expect(adapter.store.remove('app', created.id, created.etag))
+        .rejects.toBeInstanceOf(CanvasConflictError)
+
+      expect(await adapter.store.get('app', created.id)).not.toBeNull()
+      expect(await adapter.store.list('app')).toHaveLength(1)
+      expect(adapter.objectKeys()).toContain(`tenants/app/deleted/${created.id}.json`)
+
+      await adapter.store.remove('app', created.id, created.etag)
+      expect(await adapter.store.get('app', created.id)).toBeNull()
+      expect(await adapter.store.list('app')).toHaveLength(0)
     } finally {
       await adapter.cleanup()
     }
