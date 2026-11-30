@@ -28,8 +28,6 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
+      # make verify already builds once and runs the production E2E smoke (e2e-prod).
       - name: Run verification
         run: make verify
-
-      - name: Run production E2E smoke
-        run: make e2e-prod
