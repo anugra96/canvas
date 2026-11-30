@@ -384,6 +384,7 @@ export function TableRowsEditor({
           <div>
             <h3>Test data</h3>
             <span>{testSummary.validCount} of {testSummary.countedRows} rows valid</span>
+            <span>Not saved: cleared when you close the table</span>
           </div>
           <div className="schema-row-actions">
             <span className="database-row-limit">{testRows.length} of 1,000 rows</span>

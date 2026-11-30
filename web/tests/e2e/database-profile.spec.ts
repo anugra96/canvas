@@ -529,6 +529,8 @@ test('previews sample rows and validates pasted test rows in the table editor', 
 
   await editor.getByRole('tab', { name: 'Rows', exact: true }).click()
   await expect(editor.getByRole('tab', { name: 'Rows', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.getByRole('region', { name: 'Test data' }))
+    .toContainText('Not saved: cleared when you close the table')
   await editor.getByRole('button', { name: 'Generate', exact: true }).click()
   await expect(editor.getByText('1 of 1 rows valid', { exact: true })).toBeVisible()
   await expect(editor.getByLabel('Sample row 1 name', { exact: true })).toHaveValue('sample')
