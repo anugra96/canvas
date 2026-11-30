@@ -2983,6 +2983,10 @@ select {
   .mobile-toolbar .save-status {
     font-size: 9px;
   }
+
+  .mobile-toolbar .display-chip {
+    display: none;
+  }
 }
 
 @media (max-width: 380px) {
@@ -3032,6 +3036,10 @@ select {
 
   .mobile-toolbar .profile-badge,
   .local-badge {
+    display: none;
+  }
+
+  .mobile-toolbar .display-chip {
     display: none;
   }
 
