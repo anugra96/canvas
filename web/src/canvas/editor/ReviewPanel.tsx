@@ -6,6 +6,9 @@ import {
   REVIEW_MODE_LABELS,
   type CanvasProfile,
   type CanvasProfileIssue,
+  type DatabaseTarget,
+  type DesignReadiness,
+  type DesignReadinessItem,
   type LevelReadiness,
   type Ontology,
   type ReviewMode,
@@ -15,6 +18,7 @@ import type { CanvasFlowEdge, CanvasFlowNode } from '../model/adapter'
 import type { CanvasSuggestion } from '../suggestions/suggestionEngine'
 import { CanvasIntelligencePanel } from './CanvasIntelligencePanel'
 import { ProfileValidationTray } from './ProfileValidationTray'
+import { ReadinessChecklist } from './ReadinessChecklist'
 import type { PrioritizedValidationIssue } from './prioritizeIssues'
 import type { IgnoreReason } from './validationSuppressions'
 
@@ -33,6 +37,8 @@ export function ReviewPanel({
   reviewMode,
   hiddenByModeCount,
   levelReadiness,
+  readiness,
+  databaseTarget,
   ignoredReasons,
   focusRequest,
   onClose,
@@ -40,7 +46,9 @@ export function ReviewPanel({
   districtsEnabled,
   onDistrictsEnabledChange,
   onOpenLevel,
+  onOpenReadinessItem,
   onFocus,
+  onFix,
   onIgnore,
   onRestore,
   onPreviewSuggestion,
@@ -58,6 +66,8 @@ export function ReviewPanel({
   reviewMode: ReviewMode
   hiddenByModeCount: number
   levelReadiness: LevelReadiness[]
+  readiness: DesignReadiness
+  databaseTarget?: DatabaseTarget
   ignoredReasons: Map<string, string>
   focusRequest: { key: string; requestId: number } | null
   onClose: () => void
@@ -65,7 +75,9 @@ export function ReviewPanel({
   districtsEnabled: boolean
   onDistrictsEnabledChange: (enabled: boolean) => void
   onOpenLevel: (level: LevelReadiness['level']) => void
+  onOpenReadinessItem: (item: DesignReadinessItem) => void
   onFocus: (issue: CanvasProfileIssue) => void
+  onFix: (issue: CanvasProfileIssue) => void
   onIgnore: (issue: CanvasProfileIssue, reason: IgnoreReason) => void
   onRestore: (issue: CanvasProfileIssue) => void
   onPreviewSuggestion: (suggestion: CanvasSuggestion) => void
@@ -140,6 +152,12 @@ export function ReviewPanel({
           </button>
         </div>
       </header>
+      <ReadinessChecklist
+        readiness={readiness}
+        profileId={profile.id}
+        databaseTarget={databaseTarget}
+        onOpenItem={onOpenReadinessItem}
+      />
       {levelReadiness.some((entry) => entry.available) && (
         <section className="review-views" aria-label="View readiness">
           <h3>Views</h3>
@@ -202,6 +220,7 @@ export function ReviewPanel({
           focusRequest={focusRequest}
           embedded
           onFocus={onFocus}
+          onFix={onFix}
           onIgnore={onIgnore}
           onRestore={onRestore}
         />

@@ -32,7 +32,7 @@ import { useSchemaCards } from '../../schema/schemaCards'
 import { artifactSchemaChip } from '../../schema/embeddedSchema'
 import { colorFor } from '../../model/adapter'
 import type { CanvasFlowNode } from '../../model/adapter'
-import { useCanvasEditorActions, useNodeEditRequest } from '../CanvasEditorContext'
+import { useCanvasEditorActions, useNodeEditField, useNodeEditRequest } from '../CanvasEditorContext'
 import { useIsMobile } from '../../../useMediaQuery'
 import { MarkdownContent } from '../MarkdownContent'
 import { FocusEditor } from '../FocusEditor'
@@ -91,6 +91,7 @@ export function EntityNode({ id, data, selected }: NodeProps<CanvasFlowNode>) {
   const [propertiesOpen, setPropertiesOpen] = useState(false)
   const [seenEditToken, setSeenEditToken] = useState(0)
   const editToken = useNodeEditRequest(id)
+  const editFieldKey = useNodeEditField(id)
   const requestedEditing = editToken > 0 && editToken !== seenEditToken
   const editingOpen = editing || requestedEditing
   const propertiesVisible = propertiesOpen || requestedEditing
@@ -105,9 +106,9 @@ export function EntityNode({ id, data, selected }: NodeProps<CanvasFlowNode>) {
     ? entityType.fields.filter((field) => field.key !== contentField?.key)
     : []
   const primaryField = entityType?.fields.find((field) => field.primary)
-  const focusKey = primaryField?.key === contentField?.key
+  const focusKey = editFieldKey ?? (primaryField?.key === contentField?.key
     ? contentField?.key
-    : primaryField?.key ?? contentField?.key ?? propertyFields[0]?.key
+    : primaryField?.key ?? contentField?.key ?? propertyFields[0]?.key)
 
   function startEditing() {
     setPropertiesOpen(true)
@@ -118,6 +119,10 @@ export function EntityNode({ id, data, selected }: NodeProps<CanvasFlowNode>) {
     setSeenEditToken(editToken)
     setEditing(false)
   }
+
+  useEffect(() => {
+    focusedForEdit.current = false
+  }, [editToken])
 
   useEffect(() => {
     if (!editingOpen) {
@@ -134,7 +139,7 @@ export function EntityNode({ id, data, selected }: NodeProps<CanvasFlowNode>) {
     } else {
       field?.focus()
     }
-  }, [editingOpen, focusKey])
+  }, [editingOpen, editToken, focusKey])
 
   if (!meta) {
     return (

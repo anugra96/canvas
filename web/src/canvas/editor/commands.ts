@@ -28,13 +28,14 @@ import {
 } from 'lucide-react'
 
 import type { ShortcutBinding } from './commandShortcuts'
-import type { DatabaseTarget } from '@canvas/contract'
+import type { DatabaseTarget, DesignReadiness } from '@canvas/contract'
 
 type CommandSurface = 'bar' | 'add' | 'overflow' | 'shortcut'
 
 export interface CanvasCommand {
   id: string
   label: string
+  ariaLabel?: string
   icon: LucideIcon
   surface: CommandSurface
   shortcut?: string[]
@@ -52,7 +53,7 @@ interface CanvasCommandInput {
   isSystems: boolean
   profileId: string
   databaseTarget: DatabaseTarget | undefined
-  issueCount: number
+  readiness: DesignReadiness
   errorCount: number
   canUndo: boolean
   canRedo: boolean
@@ -98,24 +99,16 @@ function profileHasReview(profileId: string): boolean {
 }
 
 function reviewCommand(input: CanvasCommandInput): CanvasCommand {
-  if (input.issueCount === 0) {
-    return {
-      id: 'review',
-      label: 'Valid',
-      icon: ShieldCheck,
-      surface: 'bar',
-      available: profileHasReview(input.profileId),
-      tone: 'valid',
-      run: input.onReview,
-    }
-  }
+  const remaining = input.readiness.items.filter((item) => !item.done).length
+  const label = input.readiness.ready ? 'Ready to export' : `${remaining} to finish`
   return {
     id: 'review',
-    label: `Review ${input.issueCount}`,
-    icon: AlertTriangle,
+    label,
+    ariaLabel: `Review: ${label}`,
+    icon: input.readiness.ready ? ShieldCheck : AlertTriangle,
     surface: 'bar',
     available: profileHasReview(input.profileId),
-    tone: input.errorCount > 0 ? 'error' : 'warning',
+    tone: input.readiness.ready ? 'valid' : input.errorCount > 0 ? 'error' : 'warning',
     run: input.onReview,
   }
 }

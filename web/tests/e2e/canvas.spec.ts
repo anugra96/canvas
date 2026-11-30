@@ -962,7 +962,7 @@ test('ignores and restores a warning with a reason', async ({ page }) => {
   const fieldCount = await fieldRows.count()
   const fieldRow = fieldRows.first()
   await fieldRow.locator('.validation-item-main').click()
-  await fieldRow.getByRole('button', { name: 'Ignore this warning' }).click()
+  await fieldRow.getByRole('button', { name: /^More actions for/ }).click()
   await fieldRow.getByLabel(/Ignore reason/).selectOption('Accepted legacy item')
   await fieldRow.getByRole('button', { name: 'Ignore', exact: true }).click()
   await expect(fieldRows).toHaveCount(fieldCount - 1)

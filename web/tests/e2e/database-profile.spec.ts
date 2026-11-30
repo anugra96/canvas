@@ -619,7 +619,7 @@ test('opens Review from the Database toolbar and hides sections that do not appl
   await addTable(page, 'customers')
   await choosePostgresTarget(page)
 
-  const reviewButton = page.getByRole('button', { name: 'Review, no warnings', exact: true })
+  const reviewButton = page.getByRole('button', { name: 'Review: Ready to export', exact: true })
   await expect(reviewButton).toBeVisible()
   await reviewButton.click()
   const review = page.getByRole('complementary', { name: 'Review' })
@@ -629,7 +629,7 @@ test('opens Review from the Database toolbar and hides sections that do not appl
   await review.getByRole('button', { name: 'Close review' }).click()
 
   await chooseTarget(page, 'sqlite')
-  const sqliteReviewButton = page.getByRole('button', { name: /^Review, \d+ warnings?$/ })
+  const sqliteReviewButton = page.getByRole('button', { name: 'Review: Ready to export', exact: true })
   await expect(sqliteReviewButton).toBeVisible()
   await sqliteReviewButton.click()
   await expect(review.getByRole('button', { name: /SQLite/ }).first()).toBeVisible()

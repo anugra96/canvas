@@ -36,7 +36,7 @@ test('imports the Engine fixture into API cards with zero review errors', async 
     await expect(page.locator(selector)).toHaveCount(count)
   }
 
-  await page.getByRole('button', { name: /^Review,/ }).click()
+  await page.getByRole('button', { name: /^Review:/ }).click()
   const panel = page.locator('.review-panel')
   await expect(panel).toBeVisible()
   await expect(panel.locator('.validation-group.error')).toHaveCount(0)

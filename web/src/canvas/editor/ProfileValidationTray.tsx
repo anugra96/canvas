@@ -31,6 +31,7 @@ export function ProfileValidationTray({
   onClose,
   embedded = false,
   onFocus,
+  onFix,
   onIgnore,
   onRestore,
 }: {
@@ -45,6 +46,7 @@ export function ProfileValidationTray({
   onClose?: () => void
   embedded?: boolean
   onFocus: (issue: CanvasProfileIssue) => void
+  onFix: (issue: CanvasProfileIssue) => void
   onIgnore: (issue: CanvasProfileIssue, reason: IgnoreReason) => void
   onRestore: (issue: CanvasProfileIssue) => void
 }) {
@@ -141,6 +143,7 @@ export function ProfileValidationTray({
               <div className="validation-group-body">
                 {group.issues.map((view) => {
                   const repair = view.relationRepair
+                  const ignoreOpen = ignoreDraft?.key === view.key
                   return (
                     <div
                       key={view.key}
@@ -158,6 +161,7 @@ export function ProfileValidationTray({
                         <span className="validation-item-copy">
                           <span className="validation-item-meta">{view.meta}</span>
                           <strong>{view.title}</strong>
+                          <span className="validation-item-why">{view.why}</span>
                           {activeKey === view.key && !repair && (
                             <span className="validation-item-summary">{view.summary}</span>
                           )}
@@ -170,16 +174,39 @@ export function ProfileValidationTray({
                         {activeKey !== view.key && <ChevronRight size={16} />}
                       </button>
 
-                      {showIgnored ? (
-                        <div className="validation-item-actions">
+                      <div className="validation-item-actions">
+                        {showIgnored ? (
                           <button
                             className="validation-link-button"
                             onClick={() => onRestore(view.issue)}
                           >
                             Restore
                           </button>
-                        </div>
-                      ) : activeKey === view.key ? (
+                        ) : (
+                          <>
+                            <button
+                              className="button primary validation-fix"
+                              onClick={() => onFix(view.issue)}
+                            >
+                              Fix
+                            </button>
+                            {view.issue.severity === 'warning' && (
+                              <button
+                                className="validation-link-button"
+                                aria-expanded={ignoreOpen}
+                                aria-label={`More actions for ${view.title}`}
+                                onClick={() => setIgnoreDraft(ignoreOpen
+                                  ? null
+                                  : { key: view.key, reason: IGNORE_REASONS[0] })}
+                              >
+                                More
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {!showIgnored && (ignoreOpen || (activeKey === view.key && repair)) && (
                         <div className="validation-editor">
                           {repair && (
                             <span className="validation-hint">
@@ -188,51 +215,39 @@ export function ProfileValidationTray({
                                 : 'Select the link, then use the relation and reverse controls.'}
                             </span>
                           )}
-                          {view.issue.severity === 'warning' && (
-                            ignoreDraft?.key === view.key ? (
-                              <div className="validation-ignore-form">
-                                <select
-                                  aria-label={`Ignore reason for ${view.title}`}
-                                  value={ignoreDraft.reason}
-                                  onChange={(event) => setIgnoreDraft({
-                                    key: view.key,
-                                    reason: event.target.value as IgnoreReason,
-                                  })}
-                                >
-                                  {IGNORE_REASONS.map((reason) => (
-                                    <option key={reason} value={reason}>{reason}</option>
-                                  ))}
-                                </select>
-                                <button
-                                  className="validation-link-button"
-                                  onClick={() => {
-                                    onIgnore(view.issue, ignoreDraft.reason)
-                                    setIgnoreDraft(null)
-                                  }}
-                                >
-                                  Ignore
-                                </button>
-                                <button
-                                  className="validation-link-button muted"
-                                  onClick={() => setIgnoreDraft(null)}
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                className="validation-link-button"
-                                onClick={() => setIgnoreDraft({
+                          {ignoreOpen && ignoreDraft && (
+                            <div className="validation-ignore-form">
+                              <select
+                                aria-label={`Ignore reason for ${view.title}`}
+                                value={ignoreDraft.reason}
+                                onChange={(event) => setIgnoreDraft({
                                   key: view.key,
-                                  reason: IGNORE_REASONS[0],
+                                  reason: event.target.value as IgnoreReason,
                                 })}
                               >
-                                Ignore this warning
+                                {IGNORE_REASONS.map((reason) => (
+                                  <option key={reason} value={reason}>{reason}</option>
+                                ))}
+                              </select>
+                              <button
+                                className="validation-link-button"
+                                onClick={() => {
+                                  onIgnore(view.issue, ignoreDraft.reason)
+                                  setIgnoreDraft(null)
+                                }}
+                              >
+                                Ignore
                               </button>
-                            )
+                              <button
+                                className="validation-link-button muted"
+                                onClick={() => setIgnoreDraft(null)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
                           )}
                         </div>
-                      ) : null}
+                      )}
                     </div>
                   )
                 })}

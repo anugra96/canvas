@@ -253,7 +253,7 @@ test('shows Views and Review only when the profile makes them available', async 
       await expect(page.locator('.canvas-flow')).toBeVisible()
       await expect(page.locator('.profile-badge')).toHaveText(expected.type)
       await expect(page.getByRole('button', { name: 'Views', exact: true })).toHaveCount(expected.views)
-      await expect(page.getByRole('button', { name: /^Review,/ })).toHaveCount(expected.review)
+      await expect(page.getByRole('button', { name: /^Review:/ })).toHaveCount(expected.review)
     })
   }
 })

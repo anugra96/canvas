@@ -93,7 +93,7 @@ export function CommandMenu({
                   type="button"
                   className="command-menu-item"
                   role="menuitem"
-                  aria-label={command.label}
+                  aria-label={command.ariaLabel ?? command.label}
                   title={command.description}
                   disabled={command.disabled}
                   onClick={() => choose(command)}
@@ -187,7 +187,7 @@ export function CommandSheet({
                 type="button"
                 className="command-sheet-item"
                 role="menuitem"
-                aria-label={command.label}
+                aria-label={command.ariaLabel ?? command.label}
                 title={command.description}
                 disabled={command.disabled}
                 onClick={() => choose(command)}

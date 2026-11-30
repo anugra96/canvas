@@ -39,6 +39,7 @@ export function useCanvasEditorActions(): CanvasEditorActions {
 export interface NodeEditRequest {
   id: string
   token: number
+  fieldKey?: string
 }
 
 export const NodeEditRequestContext = createContext<NodeEditRequest | null>(null)
@@ -46,6 +47,11 @@ export const NodeEditRequestContext = createContext<NodeEditRequest | null>(null
 export function useNodeEditRequest(id: string): number {
   const request = useContext(NodeEditRequestContext)
   return request?.id === id ? request.token : 0
+}
+
+export function useNodeEditField(id: string): string | undefined {
+  const request = useContext(NodeEditRequestContext)
+  return request?.id === id ? request.fieldKey : undefined
 }
 
 export interface CanvasEditorProps {

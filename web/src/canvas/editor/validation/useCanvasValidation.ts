@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   applyApiCheckFix,
   canvasEndpoints,
+  designReadiness,
   deriveManagedRelations,
   emptyEntityFields,
   findEntityType,
@@ -17,6 +18,7 @@ import {
   type CanvasProfile,
   type CanvasProfileIssue,
   type DatabaseTarget,
+  type DesignReadinessItem,
   type JsonCanvas,
   type Ontology,
   type ReviewMode,
@@ -82,6 +84,7 @@ interface UseCanvasValidationInput {
   markDirty: () => void
   setNotice: (message: string) => void
   onOpenDatabaseSettings?: () => void
+  onOpenNodeEditor?: (id: string, fieldKey?: string) => void
   onRevealCards?: (ids: string[]) => void
 }
 
@@ -106,6 +109,7 @@ export function useCanvasValidation({
   markDirty,
   setNotice,
   onOpenDatabaseSettings,
+  onOpenNodeEditor,
   onRevealCards,
 }: UseCanvasValidationInput) {
   const { fitView } = useReactFlow()
@@ -216,6 +220,10 @@ export function useCanvasValidation({
   const publishBlockingIssues = useMemo(
     () => blockedExportIssues(reviewMode, profileValidation.issues, suppressions),
     [profileValidation.issues, reviewMode, suppressions],
+  )
+  const readiness = useMemo(
+    () => designReadiness(profileValidation.canvas, profile, unsuppressedIssues),
+    [profile, profileValidation.canvas, unsuppressedIssues],
   )
   const prioritizedIssues = useMemo(
     () => prioritizeValidationIssues(validationIssues, nodes, edges),
@@ -378,33 +386,70 @@ export function useCanvasValidation({
     }, 0)
   }, [baseCanvas, edges, fitView, markDirty, nodes, ontology, setEdges, setNodes, setNotice])
 
+  const focusCard = useCallback((id: string) => {
+    const target = nodesRef.current.find((node) => node.id === id)
+    if (target?.data.entity?.entityType === 'database_definition') {
+      onOpenDatabaseSettings?.()
+      return
+    }
+    onRevealCards?.([id])
+    setNodes((current) => current.map((node) => ({
+      ...node,
+      selected: node.id === id,
+    })))
+    setEdges((current) => current.map((edge) => ({ ...edge, selected: false })))
+    void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.5 })
+  }, [fitView, onOpenDatabaseSettings, onRevealCards, setEdges, setNodes])
+
+  const focusEdge = useCallback((edgeId: string) => {
+    selectEdge(edgeId)
+    const edge = edges.find((candidate) => candidate.id === edgeId)
+    if (edge) {
+      onRevealCards?.([edge.source, edge.target])
+      void fitView({
+        nodes: [{ id: edge.source }, { id: edge.target }],
+        duration: 300,
+        maxZoom: 1.5,
+      })
+    }
+  }, [edges, fitView, onRevealCards, selectEdge])
+
   const focusValidationIssue = useCallback((issue: CanvasProfileIssue) => {
+    if (issue.nodeId) focusCard(issue.nodeId)
+    else if (issue.edgeId) focusEdge(issue.edgeId)
+  }, [focusCard, focusEdge])
+
+  const fixValidationIssue = useCallback((issue: CanvasProfileIssue) => {
+    void loadLinkedEndpoints()
     if (issue.nodeId) {
       const target = nodesRef.current.find((node) => node.id === issue.nodeId)
       if (target?.data.entity?.entityType === 'database_definition') {
         onOpenDatabaseSettings?.()
-        return
+      } else if (onOpenNodeEditor) {
+        onOpenNodeEditor(issue.nodeId, issue.fieldKey)
+      } else {
+        focusCard(issue.nodeId)
       }
-      onRevealCards?.([issue.nodeId])
-      setNodes((current) => current.map((node) => ({
-        ...node,
-        selected: node.id === issue.nodeId,
-      })))
-      setEdges((current) => current.map((edge) => ({ ...edge, selected: false })))
-      void fitView({ nodes: [{ id: issue.nodeId }], duration: 300, maxZoom: 1.5 })
     } else if (issue.edgeId) {
-      selectEdge(issue.edgeId)
-      const edge = edges.find((candidate) => candidate.id === issue.edgeId)
-      if (edge) {
-        onRevealCards?.([edge.source, edge.target])
-        void fitView({
-          nodes: [{ id: edge.source }, { id: edge.target }],
-          duration: 300,
-          maxZoom: 1.5,
-        })
-      }
+      focusEdge(issue.edgeId)
     }
-  }, [edges, fitView, onOpenDatabaseSettings, onRevealCards, selectEdge, setEdges, setNodes])
+    validationRequestId.current += 1
+    setValidationFocusRequest({
+      key: validationIssueKey(issue),
+      requestId: validationRequestId.current,
+    })
+    setReviewTab('issues')
+    setReviewOpen(true)
+  }, [focusCard, focusEdge, loadLinkedEndpoints, onOpenDatabaseSettings, onOpenNodeEditor])
+
+  const openReadinessItem = useCallback((item: DesignReadinessItem) => {
+    if (profile.id === 'database' && item.id === 'target') {
+      onOpenDatabaseSettings?.()
+      return
+    }
+    const id = item.nodeIds[0]
+    if (id) focusCard(id)
+  }, [focusCard, onOpenDatabaseSettings, profile.id])
 
   const nodeIssues = new Map<string, CanvasProfileIssue[]>()
   const edgeIssues = new Map<string, CanvasProfileIssue[]>()
@@ -461,6 +506,8 @@ export function useCanvasValidation({
     validationIssues,
     hiddenByModeCount,
     publishBlockingIssues,
+    readiness,
+    unsuppressedIssues,
     levelReadiness: profileValidation.levelReadiness,
     prioritizedIssues,
     ignoredPrioritizedIssues,
@@ -471,6 +518,8 @@ export function useCanvasValidation({
     focusSuggestion,
     applySuggestion,
     focusValidationIssue,
+    fixValidationIssue,
+    openReadinessItem,
     openValidationIssue,
   }
 }

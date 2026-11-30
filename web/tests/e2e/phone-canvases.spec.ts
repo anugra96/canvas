@@ -59,7 +59,7 @@ test.describe('phone canvases at 375px', () => {
       await page.getByRole('button', { name: 'More canvas actions' }).click()
       const sheet = page.getByRole('dialog', { name: 'Canvas actions' })
       await expect(sheet).toBeVisible()
-      const reviewItem = sheet.getByRole('menuitem', { name: /^(Valid|Review \d+)$/ })
+      const reviewItem = sheet.getByRole('menuitem', { name: /^Review: (Ready to export|\d+ to finish)$/ })
       await expect(reviewItem).toBeVisible()
       await reviewItem.click()
       await expect(page.getByRole('complementary', { name: 'Review' })).toBeVisible()

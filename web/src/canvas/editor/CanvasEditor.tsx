@@ -368,6 +368,15 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
 
   const openDatabaseSettings = useCallback(() => setDatabaseSettingsOpen(true), [])
 
+  const openNodeEditor = useCallback((id: string, fieldKey?: string) => {
+    editRequestToken.current += 1
+    setNodeEditRequest({ id, token: editRequestToken.current, ...(fieldKey ? { fieldKey } : {}) })
+    setNodes((current) => current.map((node) => ({ ...node, selected: node.id === id })))
+    window.setTimeout(() => {
+      void fitView({ nodes: [{ id }], padding: 0.35, maxZoom: 1.2 })
+    }, 0)
+  }, [fitView, setNodes])
+
   const validation = useCanvasValidation({
     client,
     nodes,
@@ -389,6 +398,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     markDirty,
     setNotice,
     onOpenDatabaseSettings: openDatabaseSettings,
+    onOpenNodeEditor: openNodeEditor,
     onRevealCards: (ids) => {
       const hiddenIds = ids.filter((id) => {
         const node = nodes.find((candidate) => candidate.id === id)
@@ -447,15 +457,6 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     }
     graph.updateEntityField(id, fieldKey, value)
   }, [baseCanvas, edges, graph, markDirty, nodes, ontology, setEdges, setNodes])
-
-  const openNodeEditor = useCallback((id: string) => {
-    editRequestToken.current += 1
-    setNodeEditRequest({ id, token: editRequestToken.current })
-    setNodes((current) => current.map((node) => ({ ...node, selected: node.id === id })))
-    window.setTimeout(() => {
-      void fitView({ nodes: [{ id }], padding: 0.35, maxZoom: 1.2 })
-    }, 0)
-  }, [fitView, setNodes])
 
   const showInCanvas = useCallback((id: string) => {
     setViewsOpen(false)
@@ -911,8 +912,8 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     isSystems: isStructured,
     profileId: profile.id,
     databaseTarget,
-    issueCount: validation.validationIssues.length,
-    errorCount: validation.validationIssues.filter((issue) => issue.severity === 'error').length,
+    readiness: validation.readiness,
+    errorCount: validation.unsuppressedIssues.filter((issue) => issue.severity === 'error').length,
     canUndo: graph.canUndo,
     canRedo: graph.canRedo,
     resourceCount: apiReference?.resources.length ?? 0,
@@ -990,6 +991,9 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             title={title}
             profileLabel={profile.label}
             isSystems={isSystems}
+            isDatabase={isDatabase}
+            databaseTarget={databaseTarget}
+            onDatabaseSettings={openDatabaseSettings}
             status={status}
             retrying={retryScheduled}
             commands={commands}
@@ -1023,6 +1027,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             ontology={ontology}
             availableEntityTypes={availableEntityTypes}
             profileRelationTypes={profileRelationTypes}
+            databaseTarget={databaseTarget}
             shouldFitInitial={shouldFitInitial}
             savedViewport={savedViewport}
             viewportLayout={viewportLayout}

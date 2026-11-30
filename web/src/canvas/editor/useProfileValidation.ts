@@ -42,7 +42,9 @@ export function useProfileValidation({
   databaseTarget?: DatabaseTarget
 }) {
   return useMemo(() => {
-    if (!isSystems) return { issues: [], levelReadiness: [] }
+    if (!isSystems) {
+      return { issues: [], levelReadiness: [], canvas: fromFlowCanvas(nodes, edges, baseCanvas) }
+    }
     // The saved base canvas may hold older settings; validate with the current ones.
     const canvas = withCanvasDatabaseTarget(
       withCanvasDistricts(fromFlowCanvas(nodes, edges, baseCanvas), districtsEnabled),
@@ -63,6 +65,7 @@ export function useProfileValidation({
         ...levelReadinessIssues(readiness),
       ],
       levelReadiness: readiness,
+      canvas,
     }
   }, [baseCanvas, databaseTarget, districtsEnabled, edges, isApi, isSystems, linkedEndpoints, nodes, ontology, profile])
 }

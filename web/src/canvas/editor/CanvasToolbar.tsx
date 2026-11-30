@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { useRef, useState, type ComponentType } from 'react'
 
+import type { DatabaseTarget } from '@canvas/contract'
+
 import { useIsMobile } from '../../useMediaQuery'
 import { AppearanceMenu } from '../../AppearanceMenu'
 import { AppearanceControls } from '../../AppearanceControls'
@@ -25,6 +27,9 @@ interface CanvasToolbarProps {
   title: string
   profileLabel: string
   isSystems: boolean
+  isDatabase: boolean
+  databaseTarget?: DatabaseTarget
+  onDatabaseSettings?: () => void
   status: SaveStatus
   retrying?: boolean
   commands: CanvasCommand[]
@@ -90,33 +95,56 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
   return <DesktopToolbar {...props} />
 }
 
+const DATABASE_TARGET_LABELS: Record<DatabaseTarget, string> = {
+  postgres: 'PostgreSQL',
+  sqlite: 'SQLite',
+  dynamodb: 'DynamoDB',
+}
+
+function TargetBadge({
+  target,
+  onOpen,
+}: {
+  target?: DatabaseTarget
+  onOpen?: () => void
+}) {
+  const label = target ? DATABASE_TARGET_LABELS[target] : 'No target'
+  return (
+    <button
+      type="button"
+      className={`target-badge${target ? '' : ' empty'}`}
+      aria-label={`Database target: ${label}`}
+      title={`Database target: ${label}. Open Database settings`}
+      onClick={onOpen}
+    >
+      {label}
+    </button>
+  )
+}
+
 function commandById(commands: CanvasCommand[], id: string): CanvasCommand | undefined {
   return commands.find((command) => command.id === id && command.available)
 }
 
 function ReviewButton({ command }: { command: CanvasCommand }) {
-  const count = Number(command.label.match(/\d+/)?.[0] ?? 0)
-  const level = command.tone === 'error' ? 'error' : 'warning'
-  const name = count === 0
-    ? 'Review, no warnings'
-    : `Review, ${count} ${level === 'error' ? (count === 1 ? 'issue' : 'issues') : (count === 1 ? 'warning' : 'warnings')}`
-  const Icon = count === 0 ? Check : command.icon
+  const name = command.ariaLabel ?? command.label
+  const Icon = command.icon
+  const tone = command.tone === 'valid' ? 'valid' : command.tone === 'error' ? 'error' : 'warning'
   return (
     <button
       type="button"
-      className={`bar-button bar-review${count === 0 ? ' valid' : ` ${level}`}`}
+      className={`bar-button bar-review ${tone}`}
       onClick={command.run}
       aria-label={name}
       title={name}
     >
       <Icon size={16} />
-      <span>{count === 0 ? 'Valid' : 'Review'}</span>
-      {count > 0 && <span className={`bar-review-count ${level}`}>{count}</span>}
+      <span>{command.label}</span>
     </button>
   )
 }
 
-function DesktopToolbar({ title, profileLabel, isSystems, status, retrying, commands, display }: CanvasToolbarProps) {
+function DesktopToolbar({ title, profileLabel, isSystems, isDatabase, databaseTarget, onDatabaseSettings, status, retrying, commands, display }: CanvasToolbarProps) {
   const back = commandById(commands, 'back')
   const rename = commandById(commands, 'rename')
   const views = commandById(commands, 'views')
@@ -137,6 +165,7 @@ function DesktopToolbar({ title, profileLabel, isSystems, status, retrying, comm
         )}
         <EditorTitle title={title} rename={rename} />
         <span className={`profile-badge${isSystems ? ' systems' : ''}`}>{profileLabel}</span>
+        {isDatabase && <TargetBadge target={databaseTarget} onOpen={onDatabaseSettings} />}
         <SaveState status={status} retrying={retrying} />
       </div>
       <div className="bar-zone bar-center">
@@ -196,7 +225,7 @@ function DesktopToolbar({ title, profileLabel, isSystems, status, retrying, comm
   )
 }
 
-function PhoneToolbar({ title, profileLabel, isSystems, status, retrying, commands, display }: CanvasToolbarProps) {
+function PhoneToolbar({ title, profileLabel, isSystems, isDatabase, databaseTarget, onDatabaseSettings, status, retrying, commands, display }: CanvasToolbarProps) {
   const [sheetOpen, setSheetOpen] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
   const back = commandById(commands, 'back')
@@ -219,6 +248,7 @@ function PhoneToolbar({ title, profileLabel, isSystems, status, retrying, comman
       )}
       <EditorTitle title={title} rename={rename} />
       <span className={`profile-badge${isSystems ? ' systems' : ''}`}>{profileLabel}</span>
+      {isDatabase && <TargetBadge target={databaseTarget} onOpen={onDatabaseSettings} />}
       <SaveState status={status} retrying={retrying} />
       <div className="mobile-toolbar-actions">
         {display && <DisplayControl {...display} />}

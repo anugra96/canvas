@@ -21,6 +21,7 @@ import {
   routeReferences,
   responseHasOtherContent,
   type CanvasProfile,
+  type DatabaseTarget,
   type EdgeOrigin,
   type LevelNumber,
   type Ontology,
@@ -83,6 +84,7 @@ interface CanvasWorkspaceProps {
   ontology: Ontology
   availableEntityTypes: Array<{ id: string; label: string }>
   profileRelationTypes: Array<{ id: string; label: string }>
+  databaseTarget?: DatabaseTarget
   shouldFitInitial: boolean
   savedViewport: Viewport | null
   viewportLayout: 'mobile' | 'desktop'
@@ -115,6 +117,7 @@ export function CanvasWorkspace({
   ontology,
   availableEntityTypes,
   profileRelationTypes,
+  databaseTarget,
   shouldFitInitial,
   savedViewport,
   viewportLayout,
@@ -571,6 +574,8 @@ export function CanvasWorkspace({
           reviewMode={reviewMode}
           hiddenByModeCount={validation.hiddenByModeCount}
           levelReadiness={validation.levelReadiness}
+          readiness={validation.readiness}
+          databaseTarget={databaseTarget}
           ignoredReasons={validation.ignoredReasons}
           focusRequest={validation.validationFocusRequest}
           onClose={validation.closeReview}
@@ -578,7 +583,9 @@ export function CanvasWorkspace({
           districtsEnabled={districtsEnabled}
           onDistrictsEnabledChange={onDistrictsEnabledChange}
           onOpenLevel={onOpenLevel}
+          onOpenReadinessItem={validation.openReadinessItem}
           onFocus={validation.focusValidationIssue}
+          onFix={validation.fixValidationIssue}
           onIgnore={validation.ignoreValidationIssue}
           onRestore={validation.restoreValidationIssue}
           onPreviewSuggestion={validation.focusSuggestion}

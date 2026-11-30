@@ -53,7 +53,7 @@ test('reviews SQLite issues from the live target before any save', async ({ page
   await settings.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(settings).toBeHidden()
 
-  await page.getByRole('button', { name: /^Review,/ }).click()
+  await page.getByRole('button', { name: /^Review:/ }).click()
   const review = page.getByRole('complementary', { name: 'Review' })
   await expect(review).toBeVisible()
   await expect(review.getByRole('button', { name: /SQLite/ }).first()).toBeVisible()
