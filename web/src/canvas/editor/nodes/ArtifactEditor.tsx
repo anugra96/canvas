@@ -1,6 +1,10 @@
 import { useState } from 'react'
 
-import type { EntityFields, EntityTypeDefinition } from '@canvas/contract'
+import {
+  ontologyFieldVisible,
+  type EntityFields,
+  type EntityTypeDefinition,
+} from '@canvas/contract'
 
 import { useSchemaCards } from '../../schema/schemaCards'
 import {
@@ -34,7 +38,9 @@ export function ArtifactEditor({
   const source = String(fields.schema ?? '')
   const schemaRef = String(fields.schemaRef ?? '')
   const selectedCard = schemas.find((schema) => schema.id === schemaRef)
-  const standardFields = entityType.fields.filter((field) => !SCHEMA_KEYS.has(field.key))
+  const standardFields = entityType.fields
+    .filter((field) => !SCHEMA_KEYS.has(field.key))
+    .filter((field) => ontologyFieldVisible(field, fields, actions.platform))
 
   function changeMode(next: ArtifactSchemaMode) {
     if (next === mode) return

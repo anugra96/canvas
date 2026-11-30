@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { PLATFORMS, type Platform } from './platform'
+
 export const ontologyFieldTypeSchema = z.enum([
   'text',
   'textarea',
@@ -8,16 +10,24 @@ export const ontologyFieldTypeSchema = z.enum([
   'number',
 ])
 
+export const ontologyFieldShowWhenSchema = z.object({
+  field: z.string().min(1),
+  values: z.array(z.string().min(1)).min(1),
+  platform: z.enum(PLATFORMS).optional(),
+})
+
 export const ontologyFieldSchema = z.object({
   key: z.string().min(1),
   label: z.string().min(1),
   type: ontologyFieldTypeSchema,
   placeholder: z.string().optional(),
   options: z.array(z.string().min(1)).optional(),
+  optionLabels: z.record(z.string(), z.string()).optional(),
   required: z.boolean().optional(),
   primary: z.boolean().optional(),
   defaultValue: z.union([z.string(), z.number()]).optional(),
   content: z.boolean().optional(),
+  showWhen: ontologyFieldShowWhenSchema.optional(),
 })
 
 export const entityTypeSchema = z.object({
@@ -161,6 +171,19 @@ export const DEFAULT_ONTOLOGY: Ontology = {
           options: ['service', 'api', 'database', 'queue', 'worker', 'job', 'cli', 'external', 'storage'],
           defaultValue: 'service',
           required: true,
+        },
+        {
+          key: 'runsOn',
+          label: 'Runs on',
+          type: 'select',
+          options: ['ecs_fargate', 'lambda'],
+          optionLabels: { ecs_fargate: 'ECS Fargate', lambda: 'Lambda' },
+          defaultValue: 'ecs_fargate',
+          showWhen: {
+            field: 'kind',
+            values: ['service', 'api', 'worker'],
+            platform: 'aws',
+          },
         },
         { key: 'purpose', label: 'Purpose', type: 'textarea' },
         { key: 'owner', label: 'Owner', type: 'text' },
@@ -538,6 +561,22 @@ export function emptyEntityFields(entityType: EntityTypeDefinition): EntityField
   return Object.fromEntries(
     entityType.fields.map((field) => [field.key, field.defaultValue ?? '']),
   )
+}
+
+export function ontologyFieldVisible(
+  field: OntologyField,
+  fields: EntityFields,
+  platform?: Platform,
+): boolean {
+  if (!field.showWhen) return true
+  const value = fields[field.showWhen.field]
+  if (value == null || !field.showWhen.values.includes(String(value))) return false
+  if (field.showWhen.platform && field.showWhen.platform !== platform) return false
+  return true
+}
+
+export function ontologyFieldOptionLabel(field: OntologyField, value: string): string {
+  return field.optionLabels?.[value] ?? value
 }
 
 export function entityTitle(

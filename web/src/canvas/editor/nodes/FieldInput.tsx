@@ -1,4 +1,4 @@
-import type { OntologyField } from '@canvas/contract'
+import { ontologyFieldOptionLabel, type OntologyField } from '@canvas/contract'
 
 function inputType(field: OntologyField): string {
   if (field.type === 'url') return 'url'
@@ -50,7 +50,7 @@ export function FieldInput({
         >
           <option value="">—</option>
           {(field.options ?? []).map((option) => (
-            <option key={option} value={option}>{option}</option>
+            <option key={option} value={option}>{ontologyFieldOptionLabel(field, option)}</option>
           ))}
         </select>
       </label>

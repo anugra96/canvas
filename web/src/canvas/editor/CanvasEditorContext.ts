@@ -1,4 +1,4 @@
-import type { CanvasDocument, DatabaseReferenceConnection } from '@canvas/contract'
+import type { CanvasDocument, DatabaseReferenceConnection, Platform } from '@canvas/contract'
 
 import type { CanvasClient } from '../../api/client'
 
@@ -26,6 +26,7 @@ export interface CanvasEditorActions {
   openAddTable: (schema?: string) => void
   extractSchemaCard: (id: string) => CanvasSchemaResult
   inlineSchemaCard: (id: string) => CanvasSchemaResult
+  platform?: Platform
 }
 
 export const CanvasEditorActionsContext = createContext<CanvasEditorActions | null>(null)

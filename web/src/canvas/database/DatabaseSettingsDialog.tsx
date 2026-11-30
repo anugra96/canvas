@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import {
   deepEqual,
+  ontologyFieldVisible,
   type DatabaseTarget,
   type EntityFields,
   type EntityTypeDefinition,
@@ -98,16 +99,18 @@ export function DatabaseSettingsDialog({
             </select>
           </label>
           <p className="database-editor-hint">{TARGET_HINTS[target ?? 'none']}</p>
-          {entityType.fields.map((field) => (
-            <FieldInput
-              key={field.key}
-              field={field}
-              value={fields[field.key] == null ? '' : String(fields[field.key])}
-              rows={field.key === 'extra' ? 5 : 3}
-              readOnly={field.key === 'extra'}
-              onChange={(value) => setFields((current) => ({ ...current, [field.key]: value }))}
-            />
-          ))}
+          {entityType.fields
+            .filter((field) => ontologyFieldVisible(field, fields))
+            .map((field) => (
+              <FieldInput
+                key={field.key}
+                field={field}
+                value={fields[field.key] == null ? '' : String(fields[field.key])}
+                rows={field.key === 'extra' ? 5 : 3}
+                readOnly={field.key === 'extra'}
+                onChange={(value) => setFields((current) => ({ ...current, [field.key]: value }))}
+              />
+            ))}
         </div>
 
         <div className="name-dialog-actions">

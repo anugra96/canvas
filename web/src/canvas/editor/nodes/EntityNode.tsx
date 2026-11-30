@@ -22,9 +22,12 @@ import {
   NOTE_KIND_LABELS,
   entityTitle,
   findEntityType,
+  ontologyFieldOptionLabel,
+  ontologyFieldVisible,
   type EntityTypeDefinition,
   type NoteKind,
   type OntologyField,
+  type Platform,
 } from '@canvas/contract'
 
 import { useOntology } from '../../../ontology/OntologyContext'
@@ -74,10 +77,17 @@ function entityFields(
   entityType: EntityTypeDefinition,
   fields: Record<string, string | number | null>,
   contentKey?: string,
+  platform?: Platform,
 ): Array<{ field: OntologyField; value: string }> {
   return entityType.fields
     .filter((field) => !field.primary && field.key !== contentKey)
-    .map((field) => ({ field, value: fields[field.key] == null ? '' : String(fields[field.key]) }))
+    .filter((field) => ontologyFieldVisible(field, fields, platform))
+    .map((field) => ({
+      field,
+      value: fields[field.key] == null
+        ? ''
+        : ontologyFieldOptionLabel(field, String(fields[field.key])),
+    }))
     .filter(({ value }) => value.trim() !== '')
 }
 
@@ -103,7 +113,9 @@ export function EntityNode({ id, data, selected }: NodeProps<CanvasFlowNode>) {
     ? undefined
     : entityType?.fields.find((field) => field.type === 'textarea')
   const propertyFields = entityType
-    ? entityType.fields.filter((field) => field.key !== contentField?.key)
+    ? entityType.fields
+      .filter((field) => field.key !== contentField?.key)
+      .filter((field) => ontologyFieldVisible(field, meta?.fields ?? {}, actions.platform))
     : []
   const primaryField = entityType?.fields.find((field) => field.primary)
   const focusKey = editFieldKey ?? (primaryField?.key === contentField?.key
@@ -183,7 +195,7 @@ export function EntityNode({ id, data, selected }: NodeProps<CanvasFlowNode>) {
   const noteKindLabel = entityType.id === 'note'
     ? NOTE_KIND_LABELS[noteKind as NoteKind] ?? NOTE_KIND_LABELS.note
     : ''
-  const rows = entityFields(entityType, meta.fields, contentField?.key)
+  const rows = entityFields(entityType, meta.fields, contentField?.key, actions.platform)
     .filter(({ field }) => !hiddenSummaryKeys.has(field.key))
   const contentValue = contentField
     ? String(meta.fields[contentField.key] ?? '').trim()

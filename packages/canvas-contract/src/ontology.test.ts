@@ -7,6 +7,7 @@ import {
   findEntityType,
   getCanvasLinks,
   getEntityMeta,
+  ontologyFieldVisible,
   renderEntityMarkdown,
 } from './ontology'
 
@@ -28,6 +29,38 @@ describe('default ontology', () => {
     const system = findEntityType(DEFAULT_ONTOLOGY, 'system')
     const kind = system?.fields.find((field) => field.key === 'kind')
     expect(kind?.options).toContain('storage')
+  })
+
+  it('shows Runs on only for compute kinds on an AWS canvas', () => {
+    const system = findEntityType(DEFAULT_ONTOLOGY, 'system')
+    const runsOn = system?.fields.find((field) => field.key === 'runsOn')
+    expect(runsOn).toMatchObject({
+      label: 'Runs on',
+      options: ['ecs_fargate', 'lambda'],
+      defaultValue: 'ecs_fargate',
+      showWhen: {
+        field: 'kind',
+        values: ['service', 'api', 'worker'],
+        platform: 'aws',
+      },
+    })
+    if (!runsOn) return
+
+    const cases: Array<{ kind: string; platform?: 'aws'; visible: boolean }> = [
+      { kind: 'database', platform: 'aws', visible: false },
+      { kind: 'queue', platform: 'aws', visible: false },
+      { kind: 'service', visible: false },
+      { kind: 'service', platform: 'aws', visible: true },
+      { kind: 'api', platform: 'aws', visible: true },
+      { kind: 'worker', platform: 'aws', visible: true },
+    ]
+
+    for (const item of cases) {
+      expect(
+        ontologyFieldVisible(runsOn, { kind: item.kind }, item.platform),
+        `${item.kind} on ${item.platform ?? 'no platform'}`,
+      ).toBe(item.visible)
+    }
   })
 
   it('renders structured fields into an obsidian-friendly markdown summary', () => {

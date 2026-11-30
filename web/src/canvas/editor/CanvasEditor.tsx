@@ -998,6 +998,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
       openAddTable,
       extractSchemaCard,
       inlineSchemaCard,
+      platform,
     }),
     [
       addDatabaseReference,
@@ -1013,6 +1014,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
       links.openCanvasLinks,
       openAddTable,
       openNodeEditor,
+      platform,
       removeDatabaseReference,
       updateEntityField,
     ],

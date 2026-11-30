@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { expect, test } from '@playwright/test'
 
 import { addCanvasItem, createCanvas } from './helpers'
@@ -61,4 +63,43 @@ test('shows the Database target in the top row and opens settings', async ({ pag
 
   await expect(page.getByRole('button', { name: 'Database target: PostgreSQL', exact: true }))
     .toBeVisible()
+})
+
+test('chooses AWS in Settings, shows Runs on, and exports Terraform', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Canvas type').selectOption('systems')
+  await createCanvas(page, 'AWS export')
+  await expect(page.locator('.canvas-flow')).toBeVisible()
+  await addCanvasItem(page, 'System')
+  await page.locator('.react-flow__node.selected').dblclick()
+  const editor = page.getByRole('dialog', { name: 'Edit System' })
+  await editor.getByLabel('Name', { exact: true }).fill('Payments service')
+  await editor.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('button', { name: 'Platform: No platform', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Systems settings' })
+  await settings.getByRole('combobox', { name: 'Platform', exact: true }).selectOption('aws')
+  await settings.getByLabel('Ownership checks', { exact: true }).uncheck()
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Platform: AWS', exact: true })).toBeVisible()
+
+  await page.locator('.react-flow__node.selected').dblclick()
+  const reopened = page.getByRole('dialog', { name: 'Edit System' })
+  const runsOn = reopened.getByRole('combobox', { name: 'Runs on', exact: true })
+  await expect(runsOn).toHaveValue('ecs_fargate')
+  await expect(runsOn.locator('option')).toHaveText(['—', 'ECS Fargate', 'Lambda'])
+  await reopened.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const exportDialog = page.getByRole('dialog', { name: 'Export', exact: true })
+  await expect(exportDialog.getByRole('listitem', { name: 'Terraform (AWS)', exact: true }))
+    .toContainText('Ready')
+  const downloadPromise = page.waitForEvent('download')
+  await exportDialog.getByRole('button', { name: 'Download Terraform (AWS)', exact: true }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toMatch(/\.tf$/)
+  const path = await download.path()
+  if (!path) throw new Error('Missing downloaded Terraform file')
+  const terraform = readFileSync(path, 'utf8')
+  expect(terraform).toContain('resource "aws_ecs_service"')
 })
