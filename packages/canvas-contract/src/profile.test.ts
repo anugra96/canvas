@@ -225,6 +225,32 @@ describe('profile canvas validation', () => {
     expect(codes).toContain('unknown_relation_type')
     expect(codes).toContain('group_endpoint')
   })
+
+  it('adds AWS plan issues only when a platform is chosen', () => {
+    const job: CanvasNode = {
+      ...textNode('job', 'system'),
+      app: { entityType: 'system', fields: { name: 'Nightly job', kind: 'job' } },
+    }
+    const canvas: JsonCanvas = {
+      nodes: [job],
+      edges: [],
+      app: { profile: 'systems', profileVersion: 5, platform: 'aws' },
+    }
+
+    const awsIssues = validateProfileCanvas(canvas, SYSTEMS_PROFILE, DEFAULT_ONTOLOGY)
+    expect(awsIssues).toContainEqual(expect.objectContaining({
+      code: 'aws_not_exported',
+      nodeId: 'job',
+    }))
+
+    const withoutPlatform: JsonCanvas = {
+      ...canvas,
+      app: { profile: 'systems', profileVersion: 5 },
+    }
+    expect(validateProfileCanvas(withoutPlatform, SYSTEMS_PROFILE, DEFAULT_ONTOLOGY)
+      .map((issue) => issue.code)
+      .filter((code) => code.startsWith('aws_'))).toEqual([])
+  })
 })
 
 

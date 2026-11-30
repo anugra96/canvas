@@ -234,6 +234,26 @@ const ISSUE_COPY: Record<CanvasProfileIssue['code'], { label: string; why: strin
     label: 'PostgreSQL-only statement removed in SQLite',
     why: 'Keep extensions and Extra DDL on PostgreSQL canvases.',
   },
+  aws_not_exported: {
+    label: 'Not exported to AWS',
+    why: 'Phase 1 cannot deploy this card yet.',
+  },
+  aws_queue_no_consumer: {
+    label: 'Queue has no consumer',
+    why: 'Add a worker that uses this queue.',
+  },
+  aws_public_entry_missing: {
+    label: 'API has no public entry',
+    why: 'Phase 1 exports no public load balancer.',
+  },
+  aws_name_collision: {
+    label: 'AWS name collision',
+    why: 'Rename one card so their Terraform names differ.',
+  },
+  aws_database_engine: {
+    label: 'Database engine not PostgreSQL',
+    why: 'Phase 1 exports PostgreSQL only.',
+  },
 }
 
 export function profileIssueCopy(code: CanvasProfileIssue['code']): { label: string; why: string } {
@@ -248,6 +268,7 @@ function isZoningCode(code: CanvasProfileIssue['code']): boolean {
 }
 
 function issueCategory(code: CanvasProfileIssue['code']): string {
+  if (code.startsWith('aws_')) return 'AWS'
   if (code.startsWith('sqlite_')) return 'SQLite'
   if (isZoningCode(code)) return 'Ownership'
   if (code.startsWith('schema_')) return 'Schema'

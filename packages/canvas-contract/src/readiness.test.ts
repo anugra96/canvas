@@ -173,6 +173,17 @@ const systemsCases: ReadinessCase[] = [
       'owned-groups': true,
     },
   },
+  {
+    name: 'AWS issues leave the AWS check unfinished',
+    canvas: {
+      nodes: [card('job', 'system', { name: 'Nightly job', kind: 'job' })],
+      edges: [],
+      app: { profile: 'systems', profileVersion: 5, platform: 'aws', districts: false },
+    },
+    ready: false,
+    items: { 'aws-errors': false },
+    counts: { 'aws-errors': 1 },
+  },
 ]
 
 function apiCard(fields: Record<string, string> = { title: 'Payments', version: '1.0.0' }): CanvasNode {

@@ -405,6 +405,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     isSystemsCanvas: isSystems,
     districtsEnabled,
     databaseTarget,
+    platform,
     reviewMode,
     suppressions,
     setSuppressions,

@@ -145,3 +145,27 @@ describe('SQLite review presentation', () => {
     expect(groups[0]?.why.trim()).not.toBe('')
   })
 })
+
+describe('AWS review presentation', () => {
+  const AWS_CODES: Array<[CanvasProfileIssue['code'], string]> = [
+    ['aws_not_exported', 'Not exported to AWS'],
+    ['aws_queue_no_consumer', 'Queue has no consumer'],
+    ['aws_public_entry_missing', 'API has no public entry'],
+    ['aws_name_collision', 'AWS name collision'],
+    ['aws_database_engine', 'Database engine not PostgreSQL'],
+  ]
+
+  it.each(AWS_CODES)('presents %s under the AWS category', (code, label) => {
+    const groups = buildValidationGroups([
+      {
+        issue: { code, severity: 'warning', message: 'AWS platform rule.' },
+        connections: 0,
+        score: 0,
+      },
+    ], [], [], SYSTEMS_PROFILE, DEFAULT_ONTOLOGY)
+
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ label, category: 'AWS' })
+    expect(groups[0]?.why.trim()).not.toBe('')
+  })
+})

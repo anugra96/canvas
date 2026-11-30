@@ -8,9 +8,10 @@ import {
   type Ontology,
 } from './ontology'
 import { DATABASE_TARGETS, canvasDatabaseTarget } from './databaseTarget'
-import { PLATFORMS } from './platform'
+import { PLATFORMS, canvasPlatform } from './platform'
 import { validateSqliteTarget } from './database/targets/sqlite'
 import { canvasDistrictsEnabled } from './districts'
+import { buildDeploymentPlan } from './infra/plan'
 import { validateZoning } from './zoning'
 
 export const canvasProfileRelationRuleSchema = z.object({
@@ -99,6 +100,11 @@ export const PROFILE_ISSUE_CODES = [
   'sqlite_expression_unsupported',
   'sqlite_index_method',
   'sqlite_postgres_only',
+  'aws_not_exported',
+  'aws_queue_no_consumer',
+  'aws_public_entry_missing',
+  'aws_name_collision',
+  'aws_database_engine',
 ] as const
 
 export type ProfileIssueCode = (typeof PROFILE_ISSUE_CODES)[number]
@@ -370,6 +376,19 @@ export function validateProfileCanvas(
 
   if (profile.id === 'database' && canvasDatabaseTarget(canvas) === 'sqlite') {
     issues.push(...validateSqliteTarget(canvas))
+  }
+
+  if (profile.id === 'systems' && canvasPlatform(canvas) === 'aws') {
+    const plan = buildDeploymentPlan(
+      { nodes, edges, app: canvas.app },
+      { title: '' },
+    )
+    issues.push(...plan.issues.map((issue) => ({
+      code: issue.code,
+      severity: issue.severity,
+      message: issue.message,
+      nodeId: issue.nodeId,
+    })))
   }
 
   return issues

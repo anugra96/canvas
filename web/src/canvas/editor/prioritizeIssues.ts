@@ -60,6 +60,11 @@ const CODE_WEIGHT: Record<CanvasProfileIssue['code'], number> = {
   sqlite_expression_unsupported: 43,
   sqlite_index_method: 32,
   sqlite_postgres_only: 31,
+  aws_not_exported: 52,
+  aws_queue_no_consumer: 51,
+  aws_public_entry_missing: 69,
+  aws_name_collision: 92,
+  aws_database_engine: 53,
 }
 
 function nodeType(node: CanvasFlowNode | undefined): string {

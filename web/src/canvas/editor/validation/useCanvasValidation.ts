@@ -21,6 +21,7 @@ import {
   type DesignReadinessItem,
   type JsonCanvas,
   type Ontology,
+  type Platform,
   type ReviewMode,
 } from '@canvas/contract'
 
@@ -75,6 +76,7 @@ interface UseCanvasValidationInput {
   isSystemsCanvas: boolean
   districtsEnabled: boolean
   databaseTarget?: DatabaseTarget
+  platform?: Platform
   reviewMode: ReviewMode
   suppressions: ValidationSuppression[]
   setSuppressions: (update: (current: ValidationSuppression[]) => ValidationSuppression[]) => void
@@ -100,6 +102,7 @@ export function useCanvasValidation({
   isSystemsCanvas,
   districtsEnabled,
   databaseTarget,
+  platform,
   reviewMode,
   suppressions,
   setSuppressions,
@@ -199,6 +202,7 @@ export function useCanvasValidation({
     linkedEndpoints,
     districtsEnabled,
     databaseTarget,
+    platform,
   })
   const suppressionByFingerprint = useMemo(
     () => new Map(suppressions.map((suppression) => [suppression.fingerprint, suppression])),

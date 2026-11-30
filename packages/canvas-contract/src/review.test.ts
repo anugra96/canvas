@@ -25,6 +25,7 @@ const TIER_CODES: Record<IssueTier, ProfileIssueCode[]> = {
     'operation_duplicate',
     'path_parameter_mismatch',
     'sqlite_name_collision',
+    'aws_name_collision',
   ],
   design: [
     'missing_relation_type',
@@ -51,6 +52,10 @@ const TIER_CODES: Record<IssueTier, ProfileIssueCode[]> = {
     'sqlite_expression_unsupported',
     'sqlite_index_method',
     'sqlite_postgres_only',
+    'aws_not_exported',
+    'aws_queue_no_consumer',
+    'aws_public_entry_missing',
+    'aws_database_engine',
   ],
   publish: [
     'missing_required_field',

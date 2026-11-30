@@ -56,6 +56,11 @@ export const ISSUE_TIERS: Record<ProfileIssueCode, IssueTier> = {
   sqlite_expression_unsupported: 'design',
   sqlite_index_method: 'design',
   sqlite_postgres_only: 'design',
+  aws_not_exported: 'design',
+  aws_queue_no_consumer: 'design',
+  aws_public_entry_missing: 'design',
+  aws_name_collision: 'integrity',
+  aws_database_engine: 'design',
 }
 
 export const MODE_TIERS: Record<ReviewMode, ReadonlySet<IssueTier>> = {

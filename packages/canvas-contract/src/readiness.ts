@@ -3,6 +3,7 @@ import { getEntityMeta } from './ontology'
 import { canvasDatabaseTarget } from './databaseTarget'
 import { canvasDistrictsEnabled, districtNodes } from './districts'
 import { nodeTableDefinition } from './database/model'
+import { canvasPlatform } from './platform'
 import type { CanvasProfile, CanvasProfileIssue, ProfileIssueCode } from './profile'
 
 export interface DesignReadinessItem {
@@ -105,6 +106,16 @@ function systemsReadiness(
     ),
     errorItem(issues, 'No errors in Publish mode', edgesById),
   ]
+
+  if (canvasPlatform(canvas) === 'aws') {
+    const awsIssues = issues.filter((issue) => issue.code.startsWith('aws_'))
+    items.push(item(
+      'aws-errors',
+      'No AWS errors',
+      awsIssues.length,
+      awsIssues.flatMap((issue) => issueNodeIds(issue, edgesById)),
+    ))
+  }
 
   if (canvasDistrictsEnabled(canvas)) {
     const ownershipIssues = issues.filter((issue) => (
