@@ -351,6 +351,150 @@ describe('useCanvasDocument Keep mine recovery', () => {
     expect(harness.result.current.retryScheduled).toBe(false)
     expect(harness.result.current.dirty).toBe(false)
   })
+
+  it('keeps an edit made after the conflict and takes the conflicted node from the local version', async () => {
+    const baseCanvas = { ...emptyProfiled(), nodes: node('a', 'base') }
+    const localCanvas = { ...emptyProfiled(), nodes: node('a', 'local') }
+    const remoteCanvas = { ...emptyProfiled(), nodes: node('a', 'remote') }
+    const remote = documentWith(remoteCanvas, 'etag-remote')
+    const saved: JsonCanvas[] = []
+    let calls = 0
+    const saveCanvas = vi.fn(async (_id, _etag, canvas) => {
+      calls += 1
+      if (calls === 1) throw new CanvasConflictError(remote)
+      saved.push(canvas as JsonCanvas)
+      return documentWith(canvas as JsonCanvas, 'etag-kept')
+    })
+    const localFlow = toFlowCanvas(localCanvas, DEFAULT_ONTOLOGY)
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      nodes: localFlow.nodes,
+      edges: localFlow.edges,
+      saveCanvas,
+    })
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.conflicts).toHaveLength(1)
+
+    const edited = {
+      ...emptyProfiled(),
+      nodes: nodesWith(node('a', 'remote'), node('b', 'edited after conflict')),
+    }
+    const editedFlow = toFlowCanvas(edited, DEFAULT_ONTOLOGY)
+    harness.rerender({ ...harness.base, nodes: editedFlow.nodes, edges: editedFlow.edges })
+    act(() => harness.result.current.markDirty())
+
+    await act(async () => {
+      await harness.result.current.keepMine()
+    })
+
+    const savedText = saved[0]?.nodes?.map((item) => (
+      item.type === 'text' ? [item.id, item.text] : [item.id, '']
+    ))
+    expect(savedText).toEqual([['a', 'local'], ['b', 'edited after conflict']])
+    expect(harness.result.current.dirty).toBe(false)
+    expect(harness.result.current.conflicts).toEqual([])
+  })
+
+  it('removes a conflicted node that the local version deleted', async () => {
+    const baseCanvas = {
+      ...emptyProfiled(),
+      nodes: nodesWith(node('a', 'base'), node('b', 'kept')),
+    }
+    const localCanvas = { ...emptyProfiled(), nodes: node('b', 'kept') }
+    const remoteCanvas = {
+      ...emptyProfiled(),
+      nodes: nodesWith(node('a', 'remote'), node('b', 'kept')),
+    }
+    const remote = documentWith(remoteCanvas, 'etag-remote')
+    const saved: JsonCanvas[] = []
+    let calls = 0
+    const saveCanvas = vi.fn(async (_id, _etag, canvas) => {
+      calls += 1
+      if (calls === 1) throw new CanvasConflictError(remote)
+      saved.push(canvas as JsonCanvas)
+      return documentWith(canvas as JsonCanvas, 'etag-kept')
+    })
+    const localFlow = toFlowCanvas(localCanvas, DEFAULT_ONTOLOGY)
+    const mergedFlow = toFlowCanvas({
+      ...remoteCanvas,
+      nodes: nodesWith(node('a', 'remote'), node('b', 'kept'), node('c', 'edited after conflict')),
+    }, DEFAULT_ONTOLOGY)
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      nodes: localFlow.nodes,
+      edges: localFlow.edges,
+      saveCanvas,
+    })
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.conflicts).toEqual([
+      expect.objectContaining({ kind: 'node', id: 'a' }),
+    ])
+
+    harness.rerender({ ...harness.base, nodes: mergedFlow.nodes, edges: mergedFlow.edges })
+
+    await act(async () => {
+      await harness.result.current.keepMine()
+    })
+
+    expect(saved[0]?.nodes?.map((item) => item.id)).toEqual(['b', 'c'])
+    expect(harness.result.current.conflicts).toEqual([])
+  })
+
+  it('takes a conflicted setting from the local version', async () => {
+    const baseCanvas: JsonCanvas = {
+      nodes: [],
+      edges: [],
+      app: { profile: 'database', profileVersion: 2, target: 'postgres' },
+    }
+    const remoteCanvas: JsonCanvas = {
+      nodes: [],
+      edges: [],
+      app: { profile: 'database', profileVersion: 2, target: 'dynamodb' },
+    }
+    const remote = documentWith(remoteCanvas, 'etag-remote')
+    const saved: JsonCanvas[] = []
+    let calls = 0
+    const saveCanvas = vi.fn(async (_id, _etag, canvas) => {
+      calls += 1
+      if (calls === 1) throw new CanvasConflictError(remote)
+      saved.push(canvas as JsonCanvas)
+      return documentWith(canvas as JsonCanvas, 'etag-kept')
+    })
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.changeDatabaseTarget('sqlite'))
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.conflicts).toEqual([
+      expect.objectContaining({ kind: 'setting', id: 'target' }),
+    ])
+
+    const editedFlow = toFlowCanvas({
+      ...emptyProfiled(),
+      nodes: node('c', 'edited after conflict'),
+    }, DEFAULT_ONTOLOGY)
+    harness.rerender({ ...harness.base, nodes: editedFlow.nodes, edges: editedFlow.edges })
+    act(() => harness.result.current.markDirty())
+
+    await act(async () => {
+      await harness.result.current.keepMine()
+    })
+
+    expect(saved[0]?.nodes?.map((item) => item.id)).toEqual(['c'])
+    expect(saved[0]?.app?.target).toBe('sqlite')
+    expect(harness.result.current.databaseTarget).toBe('sqlite')
+    expect(harness.result.current.conflicts).toEqual([])
+  })
 })
 
 describe('useCanvasDocument leaving guard', () => {

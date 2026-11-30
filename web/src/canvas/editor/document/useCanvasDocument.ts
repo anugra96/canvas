@@ -58,6 +58,48 @@ interface LocalCanvasState {
   databaseTarget?: DatabaseTarget
 }
 
+function withLocalItem<T extends { id: string }>(items: T[], id: string, item: T | undefined): T[] {
+  const index = items.findIndex((candidate) => candidate.id === id)
+  if (item) {
+    return index >= 0
+      ? items.map((candidate, itemIndex) => (itemIndex === index ? item : candidate))
+      : [...items, item]
+  }
+  return index >= 0 ? items.filter((candidate) => candidate.id !== id) : items
+}
+
+function withLocalConflictVersions(
+  current: JsonCanvas,
+  local: JsonCanvas,
+  conflicts: MergeConflict[],
+): JsonCanvas {
+  let nodes = [...(current.nodes ?? [])]
+  let edges = [...(current.edges ?? [])]
+  const app = { ...((current.app ?? {}) as Record<string, unknown>) }
+  for (const conflict of conflicts) {
+    if (conflict.kind === 'setting') {
+      const localApp = (local.app ?? {}) as Record<string, unknown>
+      if (Object.prototype.hasOwnProperty.call(localApp, conflict.id)) {
+        app[conflict.id] = localApp[conflict.id]
+      } else {
+        delete app[conflict.id]
+      }
+      continue
+    }
+    if (conflict.kind === 'node') {
+      const localItem = (local.nodes ?? []).find((item) => item.id === conflict.id)
+      nodes = withLocalItem(nodes, conflict.id, localItem)
+    } else {
+      const localItem = (local.edges ?? []).find((item) => item.id === conflict.id)
+      edges = withLocalItem(edges, conflict.id, localItem)
+    }
+  }
+  const result: JsonCanvas = { ...current, nodes, edges }
+  if (Object.keys(app).length > 0) result.app = app as JsonCanvas['app']
+  else delete result.app
+  return result
+}
+
 export function useCanvasDocument({
   client,
   document,
@@ -105,6 +147,10 @@ export function useCanvasDocument({
     districtsEnabled,
     databaseTarget,
   })
+  const conflictStateRef = useRef({ conflicts, pendingLocal })
+  useEffect(() => {
+    conflictStateRef.current = { conflicts, pendingLocal }
+  }, [conflicts, pendingLocal])
   useEffect(() => {
     localRef.current = {
       nodes,
@@ -145,6 +191,14 @@ export function useCanvasDocument({
       current.databaseTarget,
     )
   }, [])
+
+  const buildSaveCanvas = useCallback(() => {
+    const current = buildCanvas()
+    const snapshot = conflictStateRef.current
+    return snapshot.pendingLocal && snapshot.conflicts.length > 0
+      ? withLocalConflictVersions(current, snapshot.pendingLocal, snapshot.conflicts)
+      : current
+  }, [buildCanvas])
 
   const hasUnsavedWork = dirty || saving || conflicts.length > 0 || pendingLocal !== null
   const retryScheduled = status === 'offline'
@@ -212,7 +266,7 @@ export function useCanvasDocument({
     canvasOverride?: JsonCanvas,
     etagOverride?: string,
   ): Promise<SaveOutcome> => {
-    let canvas = canvasOverride ?? buildCanvas()
+    let canvas = canvasOverride ?? buildSaveCanvas()
     let requestEtag = etagOverride ?? etagRef.current
     setSaving(true)
     setStatus('saving')
@@ -244,7 +298,7 @@ export function useCanvasDocument({
           setNotice('')
           setConflicts([])
           setPendingLocal(null)
-          canvas = buildCanvas()
+          canvas = buildSaveCanvas()
           requestEtag = saved.etag
         } catch (cause) {
           if (cause instanceof CanvasConflictError) {
@@ -274,7 +328,7 @@ export function useCanvasDocument({
     adoptBaseCanvas,
     adoptEtag,
     applyConflict,
-    buildCanvas,
+    buildSaveCanvas,
     client,
     document.id,
     setSuppressions,
@@ -449,8 +503,7 @@ export function useCanvasDocument({
   }
 
   async function keepMine() {
-    const local = pendingLocal ?? buildCanvas()
-    await save(local, etagRef.current)
+    await save(buildSaveCanvas(), etagRef.current)
   }
 
   return {
