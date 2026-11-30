@@ -138,3 +138,28 @@ describe('export format descriptors', () => {
       .toBe('payments-api.yaml')
   })
 })
+
+describe('export readiness', () => {
+  it.each([
+    {
+      name: 'Systems with AWS shows readiness for Terraform only',
+      profileId: 'systems',
+      platform: 'aws' as const,
+      expected: { terraform: true, canvas: false, image: false },
+    },
+    {
+      name: 'API shows readiness for OpenAPI only',
+      profileId: 'api',
+      expected: { 'openapi-yaml': true, 'openapi-json': true, canvas: false, image: false },
+    },
+    {
+      name: 'Database with PostgreSQL shows readiness for build formats only',
+      profileId: 'database',
+      databaseTarget: 'postgres' as const,
+      expected: { sql: true, dbml: true, dictionary: true, canvas: false, image: false },
+    },
+  ])('$name', ({ profileId, platform, databaseTarget, expected }) => {
+    const formats = exportFormats({ profileId, platform, databaseTarget })
+    expect(Object.fromEntries(formats.map((format) => [format.id, format.readiness]))).toEqual(expected)
+  })
+})

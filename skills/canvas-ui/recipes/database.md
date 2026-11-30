@@ -165,7 +165,7 @@ creates the foreign key. Prefer the form: it is exact.
 
 ## 5. Schema description
 
-`Fit View`, then double-click the lane title `[aria-label="Schema <name>"] header strong`.
+`Zoom to fit`, then double-click the lane title `[aria-label="Schema <name>"] header strong`.
 Fill `Description`, `Done`.
 
 ## 6. Finish
@@ -217,4 +217,4 @@ outside those rules fails in `sqlite3` just as the PostgreSQL constraints would.
 | The SQL row says `Choose a target in Settings` | Choose `PostgreSQL` or `SQLite` under `combobox "Target"` in Database settings |
 | Card shows "Double-click to add columns." after an edit | The edit did not save. Reopen and read the alert |
 | `getByLabel('Column N ...')` not found | Row N does not exist yet: click `Add column`. For `identity`, `generated`, or `comment`, first click `More for <col>` |
-| Double-click opens nothing | The card is off-screen or under a dialog. Press `Escape`, click `Fit View`, retry |
+| Double-click opens nothing | The card is off-screen or under a dialog. Press `Escape`, click `Zoom to fit`, retry |

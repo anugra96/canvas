@@ -81,7 +81,7 @@ describe('validation presentation', () => {
 
     expect(groups[0]?.safeFixes[0]).toEqual(expect.objectContaining({
       relationType: 'uses',
-      reason: 'The edge label matches this relation.',
+      reason: 'The line label matches this relation.',
     }))
   })
 

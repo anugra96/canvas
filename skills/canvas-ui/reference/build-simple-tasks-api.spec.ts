@@ -17,7 +17,7 @@ async function addFromMenu(page: Page, item: string) {
 
 async function openCard(page: Page, name: string) {
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Fit View', exact: true }).click()
+  await page.getByRole('button', { name: 'Zoom to fit', exact: true }).click()
   await card(page, name).dblclick()
 }
 
@@ -37,7 +37,7 @@ test('build Simple Tasks API by hand', async ({ page }) => {
   await expect(page).toHaveURL(/\/canvas\//)
 
   // 1. API card: one per canvas.
-  await addFromMenu(page, 'API')
+  await addFromMenu(page, 'API details')
   await page.locator('.react-flow__node.selected').last().dblclick()
   let ed = page.getByRole('dialog', { name: 'Edit API', exact: true })
   await ed.getByLabel('Title', { exact: true }).fill('Simple Tasks API')
@@ -67,11 +67,13 @@ test('build Simple Tasks API by hand', async ({ page }) => {
   await addFromMenu(page, 'Resource')
   const add = page.getByRole('dialog', { name: 'Add resource' })
   await add.getByLabel('Singular', { exact: true }).fill('task')
+  await add.getByLabel('Update', { exact: true }).check()
+  await add.getByLabel('Delete', { exact: true }).check()
   await add.getByRole('button', { name: 'Add resource', exact: true }).click()
   await expect(card(page, 'Endpoint POST /tasks')).toBeVisible()
 
   // The resource is the OpenAPI tag: rename it from its lane title.
-  await page.getByRole('button', { name: 'Fit View', exact: true }).click()
+  await page.getByRole('button', { name: 'Zoom to fit', exact: true }).click()
   await card(page, 'Resource tasks').locator('header strong').dblclick()
   ed = page.getByRole('dialog', { name: 'Edit Resource', exact: true })
   await ed.getByLabel('Name', { exact: true }).fill('Tasks')
@@ -130,7 +132,7 @@ test('build Simple Tasks API by hand', async ({ page }) => {
 
   // 7. Standard error responses on the selected endpoints (Shift-click adds to the selection).
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Fit View', exact: true }).click()
+  await page.getByRole('button', { name: 'Zoom to fit', exact: true }).click()
   const endpoints = ['Endpoint GET /tasks', 'Endpoint POST /tasks', 'Endpoint GET /tasks/{task_id}', 'Endpoint PATCH /tasks/{task_id}', 'Endpoint DELETE /tasks/{task_id}']
   for (const [index, name] of endpoints.entries()) await card(page, name).click(index === 0 ? undefined : { modifiers: ['Shift'] })
   await page.getByRole('button', { name: 'More canvas actions', exact: true }).click()

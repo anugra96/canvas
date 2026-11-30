@@ -16,6 +16,7 @@ import type { LevelNumber, Ontology } from '@canvas/contract'
 const SETTING_CONFLICT_LABELS: Record<string, string> = {
   reviewMode: 'Review mode',
   districts: 'Ownership checks',
+  platform: 'Platform',
   target: 'Database target',
   validationSuppressions: 'Ignored warnings',
 }
@@ -183,7 +184,7 @@ export function EditorDialogs({
         <CanvasNameDialog
           heading="Rename canvas"
           initialValue={title}
-          confirmLabel="Save name"
+          confirmLabel="Save"
           busy={renameBusy}
           onConfirm={(nextTitle) => void renameCanvas(nextTitle)}
           onCancel={() => setRenameOpen(false)}

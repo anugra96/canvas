@@ -77,7 +77,7 @@ export function DisplayControl({
     }
   }, [open])
 
-  const hiddenLabel = `${hiddenCards} ${hiddenCards === 1 ? 'card' : 'cards'}, ${hiddenEdges} ${hiddenEdges === 1 ? 'edge' : 'edges'} hidden`
+  const hiddenLabel = `${hiddenCards} ${hiddenCards === 1 ? 'card' : 'cards'}, ${hiddenEdges} ${hiddenEdges === 1 ? 'line' : 'lines'} hidden`
 
   return (
     <div className="display-control" ref={controlRef}>

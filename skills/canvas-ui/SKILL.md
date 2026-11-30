@@ -85,7 +85,7 @@ the first accessibility read after load can be empty.
 | `button "Show <checklist item>"` | In the Review checklist, on an unfinished item: selects the first card concerned by that item. Done items come last and have no Show button |
 | `button "Fix"` | On a Review issue row or an Export blocked row: selects the card or line and opens its editor (the field when the issue names one) |
 | `button "More actions for <issue>"` | Secondary issue actions; opens the ignore-reason prompt, then `button "Ignore"` |
-| `button "Fit View"` | Fit all cards in view. Use it before double-clicking a card that may be off-screen |
+| `button "Zoom to fit"` | Fit all cards in view. Use it before double-clicking a card that may be off-screen |
 | `button "Undo"`, `button "Redo"` | Undo the last change |
 
 ## Editor actions
@@ -135,5 +135,5 @@ reference script that builds a full example by hand and checks the export.
 | --- | --- |
 | Functions, triggers, policies, grants, views | Only via `Import DDL`; they are kept read-only as Extra DDL |
 | Remove the last column of a table | Edit it instead; the form shows "A table needs at least one column." |
-| An empty API resource | `Add resource` always scaffolds five endpoints; delete the ones you do not need |
+| A resource with only some operations | `Add resource` defaults to List, Get, and Create; check Update and Delete when you need them |
 | A Systems database used by two systems at one level | Accept the "Unassigned at level" warning |

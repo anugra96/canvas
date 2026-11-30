@@ -172,7 +172,7 @@ test('offers four simple edge path styles', async ({ page }) => {
   await createCanvas(page)
   await expect(page.locator('.canvas-flow')).toBeVisible()
   const appearance = await openAppearance(page)
-  const control = appearance.getByRole('group', { name: 'Edge path style' })
+  const control = appearance.getByRole('group', { name: 'Line path style' })
   const labels = ['Bezier', 'Straight', 'Step', 'Smooth step']
   await expect(control.getByRole('button')).toHaveCount(labels.length)
   for (const label of labels) {

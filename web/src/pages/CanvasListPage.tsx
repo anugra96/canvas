@@ -188,7 +188,7 @@ export function CanvasListPage({ client, onOpen }: CanvasListPageProps) {
         <div>
           <p className="eyebrow">Workspace</p>
           <h1>Canvases</h1>
-          <p className="page-subtitle">Obsidian-compatible boards for shared operational work.</p>
+          <p className="page-subtitle">Design systems, APIs, and databases.</p>
         </div>
         <div className="page-actions">
           <button
@@ -253,7 +253,7 @@ export function CanvasListPage({ client, onOpen }: CanvasListPageProps) {
         <section className="empty-state">
           <div className="empty-icon"><span className="brand-mark">SC</span></div>
           <h2>No canvases yet</h2>
-          <p>Create a fresh board. Your edits stay local until you connect S3 later.</p>
+          <p>Create a fresh canvas. Your edits stay local until you connect S3 later.</p>
           <button className="button primary" onClick={() => setNameDialog({ mode: 'create' })} disabled={nameBusy}>
             <Plus size={16} />
             Create the first canvas
@@ -294,8 +294,8 @@ export function CanvasListPage({ client, onOpen }: CanvasListPageProps) {
                 </div>
                 <h2>{canvas.title}</h2>
                 <div className="canvas-card-meta">
-                  <span>{canvas.nodeCount} nodes</span>
-                  <span>{canvas.edgeCount} edges</span>
+                  <span>{canvas.nodeCount} cards</span>
+                  <span>{canvas.edgeCount} lines</span>
                 </div>
                 <p className="canvas-card-updated">
                   {formatDate(canvas.updatedAt)} by {canvas.updatedBy}
@@ -305,8 +305,8 @@ export function CanvasListPage({ client, onOpen }: CanvasListPageProps) {
                 <button
                   className="canvas-card-action"
                   onClick={() => setNameDialog({ mode: 'rename', canvas })}
-                  aria-label={`Edit title for ${canvas.title}`}
-                  title="Edit canvas title"
+                  aria-label={`Rename ${canvas.title}`}
+                  title="Rename canvas"
                 >
                   <PenLine size={15} />
                 </button>
@@ -339,7 +339,7 @@ export function CanvasListPage({ client, onOpen }: CanvasListPageProps) {
         <CanvasNameDialog
           heading={nameDialog.mode === 'create' ? 'Name your canvas' : 'Rename canvas'}
           initialValue={nameDialog.mode === 'create' ? 'Untitled canvas' : nameDialog.canvas.title}
-          confirmLabel={nameDialog.mode === 'create' ? 'Create canvas' : 'Save name'}
+          confirmLabel={nameDialog.mode === 'create' ? 'Create canvas' : 'Save'}
           busy={nameBusy}
           onConfirm={(title) => void submitCanvasName(title)}
           onCancel={() => setNameDialog(null)}

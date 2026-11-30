@@ -75,13 +75,13 @@ test('build Simple Tasks system by hand', async ({ page }) => {
   }
 
   // 2. Lines: select the source card, Connect, click the target, then pick the relation.
-  await page.getByRole('button', { name: 'Fit View', exact: true }).click()
+  await page.getByRole('button', { name: 'Zoom to fit', exact: true }).click()
   for (const [from, to, relation] of LINES) {
     await page.keyboard.press('Escape')
     await card(page, from).click()
     await page.getByRole('button', { name: 'Connect', exact: true }).click()
     await card(page, to).click()
-    await page.getByLabel('Edge relation', { exact: true }).selectOption(relation)
+    await page.getByLabel('Line relation', { exact: true }).selectOption(relation)
   }
 
   // 3. Replan after the lines exist: the layout follows them. Apply the preview.

@@ -470,12 +470,13 @@ test('names cards and Add menu items for assistive technology', async ({ page })
   const menuItems = await page.getByRole('menuitem').evaluateAll((items) => (
     items.map((item) => ({
       text: item.textContent?.trim() ?? '',
+      name: item.querySelector('span')?.textContent?.trim() ?? '',
       label: item.getAttribute('aria-label'),
     }))
   ))
   expect(menuItems.length).toBeGreaterThan(0)
   for (const item of menuItems) {
-    expect(item.label, item.text).toBe(item.text)
+    expect(item.label, item.text).toBe(item.name)
   }
   await page.keyboard.press('Escape')
 

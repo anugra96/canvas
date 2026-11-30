@@ -11,7 +11,7 @@ Create canvas (API) → API card → Security → Resource (scaffolds endpoints 
 
 ## 1. API card
 
-1. `Add` → `menuitem "API"`. Double-click `.react-flow__node.selected` at once.
+1. `Add` → `menuitem "API details"`. Double-click `.react-flow__node.selected` at once.
 2. `dialog "Edit API"`: `Title`, `Version`, `Description`, `Server 1`
    (`button "Add server"` for more), `Owner`, `Status`. Click `Done`.
 3. The card is now `group "API <Title>"`.
@@ -37,7 +37,9 @@ A resource is a group of endpoints and the OpenAPI tag.
 1. `Add` → `menuitem "Resource"` opens `dialog "Add resource"`.
 2. Fill `Singular` (e.g. `task`). `Plural`, `Path prefix`, and `Id parameter`
    fill themselves (`tasks`, `/tasks`, `task_id`). Click `button "Add resource"`.
-3. You get five endpoints and four schemas:
+3. The Operations checkboxes start with List, Get, and Create: three endpoints and three schemas.
+   The live line reads `Creates 3 endpoints and 3 schemas`. Check Update and Delete to get
+   five endpoints and four schemas:
 
 | Endpoint card | Schemas used |
 | --- | --- |

@@ -229,7 +229,7 @@ test('picks an endpoint for a uses line and links a database System to its canva
   await expect(page.getByRole('heading', { name: 'Endpoint flow', level: 1 })).toBeVisible()
   await expect(page.locator('.profile-badge')).toHaveText('Systems')
   await page.locator('.edge-label').click()
-  await expect(page.getByLabel('Edge relation')).toHaveValue('uses')
+  await expect(page.getByLabel('Line relation')).toHaveValue('uses')
   const endpoint = page.getByLabel('Endpoint', { exact: true })
   await expect(endpoint).toBeVisible()
   await endpoint.selectOption('POST /v1/jobs')
@@ -309,7 +309,7 @@ test('draws an Endpoint to Schema relation through the managed chooser', async (
   await page.setViewportSize({ width: 1600, height: 1000 })
   await page.goto(`/canvas/${canvas.id}`)
   await expect(page.locator('.canvas-flow')).toBeVisible()
-  await page.getByRole('button', { name: 'Fit View' }).click()
+  await page.getByRole('button', { name: 'Zoom to fit' }).click()
   await page.waitForTimeout(300)
 
   const endpoint = page.locator('.react-flow__node').filter({ has: page.locator('.api-endpoint-preview') }).first()

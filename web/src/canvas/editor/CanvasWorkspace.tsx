@@ -402,6 +402,7 @@ export function CanvasWorkspace({
         connectionMode={ConnectionMode.Loose}
         fitView={shouldFitInitial}
         fitViewOptions={{ padding: 0.25, maxZoom: 1.2 }}
+        ariaLabelConfig={{ 'controls.fitView.ariaLabel': 'Zoom to fit' }}
         elevateNodesOnSelect={profile.id !== 'api'}
         defaultViewport={savedViewport ?? undefined}
         onMoveEnd={(_, viewport: Viewport) => writeViewport(documentId, viewport, viewportLayout)}

@@ -57,7 +57,7 @@ function card(page: Page, name: string): Locator {
 
 async function openCard(page: Page, node: Locator) {
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Fit View', exact: true }).click()
+  await page.getByRole('button', { name: 'Zoom to fit', exact: true }).click()
   await node.dblclick()
 }
 
@@ -162,7 +162,7 @@ test('build simple_tasks by hand', async ({ page }) => {
   // 6. Schema descriptions: double-click the lane title, not its body
   for (const [schema, description] of [['app', 'Workspaces, projects, and tasks served by the Tasks API'], ['audit', 'Append-only history of task changes']] as const) {
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Fit View', exact: true }).click()
+    await page.getByRole('button', { name: 'Zoom to fit', exact: true }).click()
     await card(page, `Schema ${schema}`).locator('header strong').first().dblclick()
     await page.getByLabel('Description', { exact: true }).fill(description)
     await page.getByRole('button', { name: 'Done', exact: true }).click()

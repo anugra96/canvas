@@ -157,7 +157,7 @@ export function CanvasLinksDialog({
               <div className="link-candidate" key={canvas.id}>
                 <span>
                   <strong>{canvas.title}</strong>
-                  <small>{canvas.profile === 'systems' ? 'Systems' : 'Raw'} · {canvas.nodeCount} nodes</small>
+                  <small>{canvas.profile === 'systems' ? 'Systems' : 'Raw'} · {canvas.nodeCount} cards</small>
                 </span>
                 <button className="button" onClick={() => onLinkExisting(canvas.id)}>
                   Link

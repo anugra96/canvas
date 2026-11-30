@@ -217,7 +217,7 @@ export function SelectionToolbar({
           <span>Relation</span>
           <select
             className="template-select"
-            aria-label="Edge relation"
+            aria-label="Line relation"
             value={relationValue ?? ''}
             onChange={(event) => onRelationChange(event.target.value)}
           >
@@ -239,7 +239,7 @@ export function SelectionToolbar({
       )}
       {selectedEdges === 1 && edgeOrigin && (
         <span className="selection-origin">
-          <span>{edgeOrigin === 'managed' ? 'Managed' : edgeOrigin === 'inferred' ? 'Inferred' : 'Explicit'} edge</span>
+          <span>{edgeOrigin === 'managed' ? 'Managed' : edgeOrigin === 'inferred' ? 'Inferred' : 'Explicit'} line</span>
           {edgeOrigin === 'managed' && edgeOriginCardName && (
             <span>
               Edited through <strong>{edgeOriginCardName}</strong>

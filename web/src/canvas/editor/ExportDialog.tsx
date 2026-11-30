@@ -129,7 +129,7 @@ export function ExportDialog({
               <div className="export-row-state">
                 {format.disabledReason ? (
                   <span className="export-state blocked">{format.disabledReason}</span>
-                ) : (
+                ) : format.readiness ? (
                   <>
                     <span className={`export-state ${readiness.ready ? 'ready' : 'pending'}`}>
                       {state}
@@ -145,7 +145,7 @@ export function ExportDialog({
                       </button>
                     )}
                   </>
-                )}
+                ) : null}
               </div>
               <div className="export-row-actions">{actions(format)}</div>
             </li>

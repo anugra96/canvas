@@ -54,10 +54,10 @@ export function CanvasEdge({
   const origin = data?.origin as EdgeOrigin | undefined
   const originCardName = data?.originCardName as string | undefined
   const tooltip = origin === 'managed'
-    ? `Managed edge${originCardName ? ` · Edited through ${originCardName}` : ''}`
+    ? `Managed line${originCardName ? ` · Edited through ${originCardName}` : ''}`
     : origin === 'inferred'
-      ? 'Inferred edge'
-      : 'Explicit edge'
+      ? 'Inferred line'
+      : 'Explicit line'
 
   return (
     <>

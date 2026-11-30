@@ -5,7 +5,7 @@ the meaning, so their direction matters.
 
 ```text
 Create canvas (Systems) → cards (Actor, System, Repository, Artifact, Schema)
-  → lines (Connect + Edge relation) → notes → Owners (group + Group owner)
+  → lines (Connect + Line relation) → notes → Owners (group + Group owner)
   → Replan layout → Apply preview → Review → Export → Download Canvas file
   (optional: Settings → Platform AWS → Runs on → Download Terraform (AWS))
 ```
@@ -65,7 +65,7 @@ Draw lines with the toolbar, not by dragging:
 
 1. Press `Escape`. Click the source card `group "<Type> <Name>"`.
 2. Click `button "Connect"` (it changes to "Click a card"). Click the target card.
-3. The new line is selected. Choose `getByLabel('Edge relation')`.
+3. The new line is selected. Choose `getByLabel('Line relation')`.
 4. `Escape` cancels Connect mode.
 
 | Relation | From → To | Means |
@@ -136,6 +136,6 @@ database has two or more users. It is a warning, not an error.
 
 | Sign | Meaning |
 | --- | --- |
-| Line label "Define relation" | The line has no relation yet. Select it and set `Edge relation` |
-| `Edge relation` not found | No single line is selected. Connect again, or click the line |
+| Line label "Define relation" | The line has no relation yet. Select it and set `Line relation` |
+| `Line relation` not found | No single line is selected. Connect again, or click the line |
 | Toolbar click times out | The Review panel or an editor covers it. Close it first |

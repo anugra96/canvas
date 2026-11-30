@@ -17,6 +17,7 @@ export interface ExportFormatDescriptor {
   label: string
   description: string
   copyable: boolean
+  readiness: boolean
   fileName: (title: string) => string
   disabledReason?: string
   settingsAction?: ExportSettingsAction
@@ -32,12 +33,14 @@ function fileFormat(
   description: string,
   extension: string,
   copyable = true,
+  readiness = true,
 ): ExportFormatDescriptor {
   return {
     id,
     label,
     description,
     copyable,
+    readiness,
     fileName: (title) => `${fileSlug(title)}${extension}`,
   }
 }
@@ -47,6 +50,8 @@ const CANVAS_FILE = fileFormat(
   'Canvas file',
   'The design file; opens in Canvas and Obsidian.',
   '.canvas',
+  true,
+  false,
 )
 
 const IMAGE_FILE = fileFormat(
@@ -54,6 +59,7 @@ const IMAGE_FILE = fileFormat(
   'Image (PNG)',
   'A screenshot of the canvas; paste it into docs or a design tool.',
   '.png',
+  false,
   false,
 )
 

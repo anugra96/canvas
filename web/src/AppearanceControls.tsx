@@ -56,9 +56,9 @@ export function AppearanceControls() {
         </div>
       </div>
       <div className="appearance-row">
-        <span className="appearance-label">Edge style</span>
+        <span className="appearance-label">Line style</span>
         <div className="appearance-value">
-          <div className="edge-style-control" role="group" aria-label="Edge path style">
+          <div className="edge-style-control" role="group" aria-label="Line path style">
             {EDGE_STYLES.map((style) => {
               const Icon = EDGE_ICONS[style.id]
               return (

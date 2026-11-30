@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('filters edges with Display, reveals a selected card, and resets', async ({ page, request }) => {
+test('filters lines with Display, reveals a selected card, and resets', async ({ page, request }) => {
   const response = await request.post('/v1/canvases/import', {
     headers: { authorization: 'Bearer local-dev' },
     data: {
@@ -45,7 +45,7 @@ test('filters edges with Display, reveals a selected card, and resets', async ({
   await expect(page.locator('.canvas-flow')).toBeVisible()
 
   await expect(page.locator('.react-flow__edge')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: /3 edges hidden/ })).toContainText('0 cards, 3 edges hidden')
+  await expect(page.getByRole('button', { name: /3 lines hidden/ })).toContainText('0 cards, 3 lines hidden')
 
   await page.getByRole('button', { name: 'Display', exact: true }).click()
   const display = page.getByRole('dialog', { name: 'Display' })
@@ -54,17 +54,17 @@ test('filters edges with Display, reveals a selected card, and resets', async ({
   await page.keyboard.press('Escape')
 
   await expect(page.locator('.react-flow__edge')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: /3 edges hidden/ })).toContainText('0 cards, 3 edges hidden')
+  await expect(page.getByRole('button', { name: /3 lines hidden/ })).toContainText('0 cards, 3 lines hidden')
 
   await page.locator('.entity-node').filter({ hasText: 'Order Service' }).click()
   await expect(page.locator('.react-flow__edge')).toHaveCount(4)
-  await expect(page.getByRole('button', { name: /1 edge hidden/ })).toContainText('0 cards, 1 edge hidden')
+  await expect(page.getByRole('button', { name: /1 line hidden/ })).toContainText('0 cards, 1 line hidden')
 
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /edges hidden/ }).click()
+  await page.getByRole('button', { name: /lines hidden/ }).click()
   await display.getByRole('button', { name: 'Reset' }).click()
   await page.keyboard.press('Escape')
 
   await expect(page.locator('.react-flow__edge')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: /3 edges hidden/ })).toContainText('0 cards, 3 edges hidden')
+  await expect(page.getByRole('button', { name: /3 lines hidden/ })).toContainText('0 cards, 3 lines hidden')
 })

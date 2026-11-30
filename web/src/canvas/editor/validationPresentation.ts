@@ -95,7 +95,7 @@ const ISSUE_COPY: Record<CanvasProfileIssue['code'], { label: string; why: strin
     why: 'Connect cards, not groups.',
   },
   missing_endpoint: {
-    label: 'Missing edge endpoint',
+    label: 'Missing line endpoint',
     why: 'Reconnect or delete the link.',
   },
   schema_invalid: {
@@ -364,7 +364,7 @@ function contextForIssue(
 ): { title: string; meta: string } {
   if (issue.edgeId) {
     const edge = edgesById.get(issue.edgeId)
-    if (!edge) return { title: 'Connection', meta: 'Missing edge' }
+    if (!edge) return { title: 'Connection', meta: 'Missing line' }
     const from = nodesById.get(edge.source)
     const to = nodesById.get(edge.target)
     const fromType = nodeTypeLabel(from, ontology)
@@ -433,7 +433,7 @@ function relationRepairForIssue(
         source: nodeDisplayName(from, ontology),
         target: nodeDisplayName(to, ontology),
         reason: byLabel
-          ? 'The edge label matches this relation.'
+          ? 'The line label matches this relation.'
           : 'This is the only legal relation for these card types.',
       }
     }

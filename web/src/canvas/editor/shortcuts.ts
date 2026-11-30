@@ -45,11 +45,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     ],
   },
   {
-    title: 'Cards and edges',
+    title: 'Cards and lines',
     items: [
       { keys: ['Double-click'], label: 'Create a card or edit a card' },
-      { keys: ['Double-click', 'Edge'], label: 'Edit an edge label' },
-      { keys: ['Drag endpoint'], label: 'Reconnect an edge' },
+      { keys: ['Double-click', 'Line'], label: 'Edit a line label' },
+      { keys: ['Drag endpoint'], label: 'Reconnect a line' },
       { keys: ['Drag'], label: 'Move a card or selection' },
       { keys: ['Drag handle'], label: 'Resize a card' },
       { keys: ['Alt', 'Drag'], label: 'Disable alignment snapping' },

@@ -38,7 +38,7 @@ export function EdgeLabelEditor({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <label>
-          Edge label
+          Line label
           <input
             autoFocus
             value={value}
@@ -56,7 +56,7 @@ export function EdgeLabelEditor({
             }}
           />
         </label>
-        <div className="edge-origin" aria-label="Edge origin">
+        <div className="edge-origin" aria-label="Line origin">
           <span className="edge-origin-label">Origin</span>
           <span className="edge-origin-value">{originLabel(origin)}</span>
           {origin === 'managed' && originCardName && (
