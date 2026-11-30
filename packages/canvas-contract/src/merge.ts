@@ -205,6 +205,17 @@ function suppressionFingerprint(value: unknown): string | undefined {
   return typeof fingerprint === 'string' ? fingerprint : undefined
 }
 
+function suppressionIdentity(value: unknown): string | undefined {
+  const fingerprint = suppressionFingerprint(value)
+  if (fingerprint === undefined) return undefined
+  const record = value as Record<string, unknown>
+  return JSON.stringify([fingerprint, record.code, record.targetId, record.reason])
+}
+
+function sameSuppression(left: unknown, right: unknown): boolean {
+  return suppressionIdentity(left) === suppressionIdentity(right)
+}
+
 function mergeSuppressions(
   baseValue: unknown,
   localValue: unknown,
@@ -233,12 +244,12 @@ function mergeSuppressions(
     const baseItem = base.get(fingerprint)
     const localItem = local.get(fingerprint)
     const remoteItem = remote.get(fingerprint)
-    const localChanged = !deepEqual(localItem, baseItem)
-    const remoteChanged = !deepEqual(remoteItem, baseItem)
+    const localChanged = !sameSuppression(localItem, baseItem)
+    const remoteChanged = !sameSuppression(remoteItem, baseItem)
     let item = remoteItem
     if (localChanged && !remoteChanged) {
       item = localItem
-    } else if (localChanged && remoteChanged && !deepEqual(localItem, remoteItem)) {
+    } else if (localChanged && remoteChanged && !sameSuppression(localItem, remoteItem)) {
       conflict = true
     }
     if (item !== undefined) result.push(item)

@@ -163,13 +163,17 @@ describe('mergeCanvas', () => {
   })
 })
 
-function suppression(fingerprint: string, reason = 'False positive'): { fingerprint: string; code: string; targetId: string; reason: string; createdAt: string } {
+function suppression(
+  fingerprint: string,
+  reason = 'False positive',
+  createdAt = '2026-11-30T00:00:00.000Z',
+): { fingerprint: string; code: string; targetId: string; reason: string; createdAt: string } {
   return {
     fingerprint,
     code: 'untyped_text',
     targetId: 'node:a',
     reason,
-    createdAt: '2026-11-30T00:00:00.000Z',
+    createdAt,
   }
 }
 
@@ -232,6 +236,29 @@ describe('mergeCanvas app settings', () => {
     expect(result.conflicts).toEqual([])
     expect((result.canvas.app as unknown as { validationSuppressions: Array<{ fingerprint: string }> })
       .validationSuppressions.map((item) => item.fingerprint).sort()).toEqual(['local', 'remote'])
+  })
+
+  it('merges the same ignored warning added at different times without a conflict', () => {
+    const base = withApp({ profile: 'systems', profileVersion: 5, validationSuppressions: [] })
+    const local = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [suppression('same', 'False positive', '2026-11-30T00:00:01.000Z')],
+    })
+    const remote = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [suppression('same', 'False positive', '2026-11-30T00:00:02.000Z')],
+    })
+
+    const result = mergeCanvas(base, local, remote)
+
+    expect(result.conflicts).toEqual([])
+    const merged = (result.canvas.app as unknown as {
+      validationSuppressions: Array<{ fingerprint: string; createdAt: string }>
+    }).validationSuppressions
+    expect(merged.map((item) => item.fingerprint)).toEqual(['same'])
+    expect(merged[0]?.createdAt).toBe('2026-11-30T00:00:02.000Z')
   })
 
   it('lets a removal on one side win when the other side left that warning unchanged', () => {
