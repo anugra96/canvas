@@ -9,6 +9,12 @@ test('finishes a Systems design from the checklist and an issue Fix', async ({ p
   await expect(page.locator('.canvas-flow')).toBeVisible()
   await addCanvasItem(page, 'System')
 
+  await page.getByRole('button', { name: 'More canvas actions' }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Systems settings' })
+  await settings.getByLabel('Ownership checks', { exact: true }).uncheck()
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+
   const review = page.getByRole('button', { name: /^Review: \d+ to finish$/ })
   await expect(review).toBeVisible()
   await review.click()
@@ -16,7 +22,6 @@ test('finishes a Systems design from the checklist and an issue Fix', async ({ p
   await expect(panel.getByRole('region', { name: 'Export readiness' })).toBeVisible()
 
   await panel.getByLabel('Review mode').selectOption('Publish')
-  await panel.getByRole('button', { name: 'Ownership checks', exact: true }).click()
   const showName = panel.getByRole('button', { name: 'Show Every card has a name', exact: true })
   await expect(showName).toBeVisible()
   await showName.click()

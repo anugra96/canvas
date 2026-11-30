@@ -3,16 +3,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   canvasDatabaseTarget,
   canvasDistrictsEnabled,
+  canvasPlatform,
   canvasReviewMode,
   mergeCanvas,
   withCanvasDatabaseTarget,
   withCanvasDistricts,
+  withCanvasPlatform,
   withCanvasReviewMode,
   type CanvasDocument,
   type DatabaseTarget,
   type JsonCanvas,
   type MergeConflict,
   type Ontology,
+  type Platform,
   type ReviewMode,
 } from '@canvas/contract'
 
@@ -56,6 +59,7 @@ interface LocalCanvasState {
   reviewMode: ReviewMode
   districtsEnabled: boolean
   databaseTarget?: DatabaseTarget
+  platform?: Platform
 }
 
 function withLocalItem<T extends { id: string }>(items: T[], id: string, item: T | undefined): T[] {
@@ -126,6 +130,9 @@ export function useCanvasDocument({
   const [databaseTarget, setDatabaseTarget] = useState<DatabaseTarget | undefined>(
     () => canvasDatabaseTarget(document.canvas),
   )
+  const [platform, setPlatform] = useState<Platform | undefined>(
+    () => canvasPlatform(document.canvas),
+  )
   const etagRef = useRef(document.etag)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -146,6 +153,7 @@ export function useCanvasDocument({
     reviewMode: effectiveReviewMode,
     districtsEnabled,
     databaseTarget,
+    platform,
   })
   const conflictStateRef = useRef({ conflicts, pendingLocal })
   useEffect(() => {
@@ -159,8 +167,9 @@ export function useCanvasDocument({
       reviewMode: effectiveReviewMode,
       districtsEnabled,
       databaseTarget,
+      platform,
     }
-  }, [databaseTarget, districtsEnabled, edges, effectiveReviewMode, nodes, suppressions])
+  }, [databaseTarget, districtsEnabled, edges, effectiveReviewMode, nodes, platform, suppressions])
 
   const adoptBaseCanvas = useCallback((canvas: JsonCanvas) => {
     baseCanvasRef.current = canvas
@@ -180,15 +189,18 @@ export function useCanvasDocument({
 
   const buildCanvas = useCallback((base = baseCanvasRef.current) => {
     const current = localRef.current
-    return withCanvasDatabaseTarget(
-      withCanvasDistricts(
-        withCanvasReviewMode(
-          withValidationSuppressions(fromFlowCanvas(current.nodes, current.edges, base), current.suppressions),
-          current.reviewMode,
+    return withCanvasPlatform(
+      withCanvasDatabaseTarget(
+        withCanvasDistricts(
+          withCanvasReviewMode(
+            withValidationSuppressions(fromFlowCanvas(current.nodes, current.edges, base), current.suppressions),
+            current.reviewMode,
+          ),
+          current.districtsEnabled,
         ),
-        current.districtsEnabled,
+        current.databaseTarget,
       ),
-      current.databaseTarget,
+      current.platform,
     )
   }, [])
 
@@ -223,6 +235,11 @@ export function useCanvasDocument({
     markDirty()
   }, [markDirty])
 
+  const changePlatform = useCallback((next: Platform | undefined) => {
+    setPlatform(next)
+    markDirty()
+  }, [markDirty])
+
   const applyConflict = useCallback((latest: CanvasDocument) => {
     leaveActionRef.current = null
     setLeavePrompt(null)
@@ -237,6 +254,7 @@ export function useCanvasDocument({
     setReviewMode(canvasReviewMode(merged.canvas))
     setDistrictsEnabled(canvasDistrictsEnabled(merged.canvas))
     setDatabaseTarget(canvasDatabaseTarget(merged.canvas))
+    setPlatform(canvasPlatform(merged.canvas))
     setSuppressions(() => readValidationSuppressions(merged.canvas))
     if (merged.conflicts.length > 0) {
       setPendingLocal(local)
@@ -285,6 +303,7 @@ export function useCanvasDocument({
             setReviewMode(canvasReviewMode(saved.canvas))
             setDistrictsEnabled(canvasDistrictsEnabled(saved.canvas))
             setDatabaseTarget(canvasDatabaseTarget(saved.canvas))
+            setPlatform(canvasPlatform(saved.canvas))
             setSuppressions(() => readValidationSuppressions(saved.canvas))
             setDirty(false)
             setStatus('saved')
@@ -496,6 +515,7 @@ export function useCanvasDocument({
       setReviewMode(canvasReviewMode(latest.canvas))
       setDistrictsEnabled(canvasDistrictsEnabled(latest.canvas))
       setDatabaseTarget(canvasDatabaseTarget(latest.canvas))
+      setPlatform(canvasPlatform(latest.canvas))
       setSuppressions(() => readValidationSuppressions(latest.canvas))
       setConflicts([])
       setPendingLocal(null)
@@ -527,6 +547,8 @@ export function useCanvasDocument({
     changeDistrictsEnabled,
     databaseTarget,
     changeDatabaseTarget,
+    platform,
+    changePlatform,
     dirty,
     saving,
     hasUnsavedWork,

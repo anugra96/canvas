@@ -5142,6 +5142,20 @@ select {
   overflow: auto;
 }
 
+.systems-settings-dialog {
+  width: min(520px, 100%);
+}
+
+.systems-settings-check {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.systems-settings-check input {
+  width: 18px;
+  height: 18px;
+}
+
 .database-settings-fields {
   display: grid;
   gap: 12px;

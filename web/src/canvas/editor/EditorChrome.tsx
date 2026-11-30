@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 
-import type { DatabaseTarget } from '@canvas/contract'
+import type { DatabaseTarget, Platform } from '@canvas/contract'
 import { useEffect } from 'react'
 
 import { CanvasToolbar, type SaveStatus } from './CanvasToolbar'
@@ -16,6 +16,8 @@ interface EditorChromeProps {
   isDatabase: boolean
   databaseTarget?: DatabaseTarget
   onDatabaseSettings?: () => void
+  platform?: Platform
+  onOpenSettings?: () => void
   status: SaveStatus
   retrying?: boolean
   commands: CanvasCommand[]
@@ -34,6 +36,8 @@ export function EditorChrome({
   isDatabase,
   databaseTarget,
   onDatabaseSettings,
+  platform,
+  onOpenSettings,
   status,
   retrying,
   commands,
@@ -67,6 +71,8 @@ export function EditorChrome({
         isDatabase={isDatabase}
         databaseTarget={databaseTarget}
         onDatabaseSettings={onDatabaseSettings}
+        platform={platform}
+        onOpenSettings={onOpenSettings}
         status={status}
         retrying={retrying}
         commands={commands}

@@ -343,6 +343,32 @@ describe('useCanvasDocument app settings conflicts', () => {
     ])
     expect(harness.result.current.databaseTarget).toBe('dynamodb')
   })
+
+  it('saves and clears the chosen platform on the canvas root', async () => {
+    const saveCanvas = vi.fn(async (_id, _etag, canvas) => (
+      documentWith(canvas as JsonCanvas, 'etag-next')
+    ))
+    const harness = createHarness({
+      document: documentWith(emptyProfiled()),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.changePlatform('aws'))
+    await act(async () => {
+      await harness.result.current.save()
+    })
+
+    expect((saveCanvas.mock.calls[0]![2] as JsonCanvas).app?.platform).toBe('aws')
+    expect(harness.result.current.platform).toBe('aws')
+
+    act(() => harness.result.current.changePlatform(undefined))
+    await act(async () => {
+      await harness.result.current.save()
+    })
+
+    expect((saveCanvas.mock.calls[1]![2] as JsonCanvas).app?.platform).toBeUndefined()
+    expect(harness.result.current.platform).toBeUndefined()
+  })
 })
 
 describe('useCanvasDocument conflict actions', () => {

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState, type ComponentType } from 'react'
 
-import type { DatabaseTarget } from '@canvas/contract'
+import type { DatabaseTarget, Platform } from '@canvas/contract'
 
 import { useIsMobile } from '../../useMediaQuery'
 import { AppearanceMenu } from '../../AppearanceMenu'
@@ -30,6 +30,8 @@ interface CanvasToolbarProps {
   isDatabase: boolean
   databaseTarget?: DatabaseTarget
   onDatabaseSettings?: () => void
+  platform?: Platform
+  onOpenSettings?: () => void
   status: SaveStatus
   retrying?: boolean
   commands: CanvasCommand[]
@@ -122,6 +124,27 @@ function TargetBadge({
   )
 }
 
+function PlatformBadge({
+  platform,
+  onOpen,
+}: {
+  platform?: Platform
+  onOpen?: () => void
+}) {
+  const label = platform === 'aws' ? 'AWS' : 'No platform'
+  return (
+    <button
+      type="button"
+      className={`target-badge${platform ? '' : ' empty'}`}
+      aria-label={`Platform: ${label}`}
+      title={`Platform: ${label}. Open Systems settings`}
+      onClick={onOpen}
+    >
+      {label}
+    </button>
+  )
+}
+
 function commandById(commands: CanvasCommand[], id: string): CanvasCommand | undefined {
   return commands.find((command) => command.id === id && command.available)
 }
@@ -144,7 +167,7 @@ function ReviewButton({ command }: { command: CanvasCommand }) {
   )
 }
 
-function DesktopToolbar({ title, profileLabel, isSystems, isDatabase, databaseTarget, onDatabaseSettings, status, retrying, commands, display }: CanvasToolbarProps) {
+function DesktopToolbar({ title, profileLabel, isSystems, isDatabase, databaseTarget, onDatabaseSettings, platform, onOpenSettings, status, retrying, commands, display }: CanvasToolbarProps) {
   const back = commandById(commands, 'back')
   const rename = commandById(commands, 'rename')
   const views = commandById(commands, 'views')
@@ -166,6 +189,7 @@ function DesktopToolbar({ title, profileLabel, isSystems, isDatabase, databaseTa
         )}
         <EditorTitle title={title} rename={rename} />
         <span className={`profile-badge${isSystems ? ' systems' : ''}`}>{profileLabel}</span>
+        {isSystems && <PlatformBadge platform={platform} onOpen={onOpenSettings} />}
         {isDatabase && <TargetBadge target={databaseTarget} onOpen={onDatabaseSettings} />}
         <SaveState status={status} retrying={retrying} />
       </div>
@@ -232,7 +256,7 @@ function DesktopToolbar({ title, profileLabel, isSystems, isDatabase, databaseTa
   )
 }
 
-function PhoneToolbar({ title, profileLabel, isSystems, isDatabase, databaseTarget, onDatabaseSettings, status, retrying, commands, display }: CanvasToolbarProps) {
+function PhoneToolbar({ title, profileLabel, isSystems, isDatabase, databaseTarget, onDatabaseSettings, platform, onOpenSettings, status, retrying, commands, display }: CanvasToolbarProps) {
   const [sheetOpen, setSheetOpen] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
   const back = commandById(commands, 'back')
@@ -255,6 +279,7 @@ function PhoneToolbar({ title, profileLabel, isSystems, isDatabase, databaseTarg
       )}
       <EditorTitle title={title} rename={rename} />
       <span className={`profile-badge${isSystems ? ' systems' : ''}`}>{profileLabel}</span>
+      {isSystems && <PlatformBadge platform={platform} onOpen={onOpenSettings} />}
       {isDatabase && <TargetBadge target={databaseTarget} onOpen={onDatabaseSettings} />}
       <SaveState status={status} retrying={retrying} />
       <div className="mobile-toolbar-actions">

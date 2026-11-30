@@ -97,7 +97,6 @@ interface CanvasWorkspaceProps {
   reviewMode: ReviewMode
   onReviewModeChange: (mode: ReviewMode) => void
   districtsEnabled: boolean
-  onDistrictsEnabledChange: (enabled: boolean) => void
   onOpenLevel: (level: LevelNumber) => void
   showDatabaseEmptyPanel: boolean
   onAddTableFromEmpty: () => void
@@ -130,7 +129,6 @@ export function CanvasWorkspace({
   reviewMode,
   onReviewModeChange,
   districtsEnabled,
-  onDistrictsEnabledChange,
   onOpenLevel,
   showDatabaseEmptyPanel,
   onAddTableFromEmpty,
@@ -580,8 +578,6 @@ export function CanvasWorkspace({
           focusRequest={validation.validationFocusRequest}
           onClose={validation.closeReview}
           onReviewModeChange={onReviewModeChange}
-          districtsEnabled={districtsEnabled}
-          onDistrictsEnabledChange={onDistrictsEnabledChange}
           onOpenLevel={onOpenLevel}
           onOpenReadinessItem={validation.openReadinessItem}
           onFocus={validation.focusValidationIssue}

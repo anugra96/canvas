@@ -34,7 +34,7 @@ async function addTable(page: Page, name: string, schema?: string) {
 
 async function chooseTarget(page: Page, target: 'postgres' | 'sqlite') {
   await page.getByRole('button', { name: 'More canvas actions' }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Database settings' })
   await dialog.getByRole('combobox', { name: 'Target', exact: true }).selectOption(target)
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
@@ -159,7 +159,7 @@ test('guides a first database design from the empty canvas to table editing', as
   await exportDialog.getByRole('button', { name: 'Close export', exact: true }).click()
 
   await page.getByRole('button', { name: 'More canvas actions' }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   const databaseSettings = page.getByRole('dialog', { name: 'Database settings' })
   await expect(databaseSettings).toBeVisible()
   await expect(databaseSettings.getByRole('combobox', { name: 'Target', exact: true })).toHaveValue('')
@@ -175,7 +175,7 @@ test('guides a first database design from the empty canvas to table editing', as
   await page.reload()
   await expect(panel).toBeVisible()
   await page.getByRole('button', { name: 'More canvas actions' }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(databaseSettings.getByLabel('Name', { exact: true })).toHaveValue('first_use_db')
   await expect(databaseSettings.getByRole('combobox', { name: 'Target', exact: true })).toHaveValue('postgres')
   await databaseSettings.getByLabel('Name', { exact: true }).fill('discarded name')
@@ -183,7 +183,7 @@ test('guides a first database design from the empty canvas to table editing', as
   await page.keyboard.press('Escape')
   await expect(databaseSettings).toBeHidden()
   await page.getByRole('button', { name: 'More canvas actions' }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(databaseSettings.getByLabel('Name', { exact: true })).toHaveValue('first_use_db')
   await expect(databaseSettings.getByRole('combobox', { name: 'Target', exact: true })).toHaveValue('postgres')
   await databaseSettings.getByLabel('Name', { exact: true }).fill('discarded name')
@@ -191,7 +191,7 @@ test('guides a first database design from the empty canvas to table editing', as
   await databaseSettings.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(databaseSettings).toBeHidden()
   await page.getByRole('button', { name: 'More canvas actions' }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(databaseSettings.getByLabel('Name', { exact: true })).toHaveValue('first_use_db')
   await expect(databaseSettings.getByRole('combobox', { name: 'Target', exact: true })).toHaveValue('postgres')
   await databaseSettings.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -389,7 +389,7 @@ test('edits enum values as plain lines and keeps Extra DDL read-only', async ({ 
   await expect(page.locator('.db-enum-card')).toContainText('in_progress')
 
   await page.getByRole('button', { name: 'More canvas actions' }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   editor = page.getByRole('dialog', { name: 'Database settings' })
   await expect(editor).toBeVisible()
   await expect(editor.getByLabel('Extra DDL', { exact: true })).not.toBeEditable()

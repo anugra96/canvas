@@ -4,7 +4,6 @@ import {
   Boxes,
   Box,
   Copy,
-  Database,
   Download,
   GitCompareArrows,
   Group as GroupIcon,
@@ -15,6 +14,7 @@ import {
   Move,
   PanelsTopLeft,
   PenLine,
+  Settings as SettingsIcon,
   ShieldAlert,
   Redo2,
   Save,
@@ -77,7 +77,7 @@ interface CanvasCommandInput {
   onAddResource: () => void
   onStandardErrors: () => void
   selectedEndpointCount: number
-  onDatabaseSettings: () => void
+  onSettings: () => void
   onCompare: () => void
   onHelp: () => void
   onDuplicate: () => void
@@ -183,12 +183,12 @@ export function useCanvasCommands(input: CanvasCommandInput): CanvasCommand[] {
       run: input.onAddResource,
     },
     {
-      id: 'database.settings',
-      label: 'Database settings',
-      icon: Database,
+      id: 'settings',
+      label: 'Settings',
+      icon: SettingsIcon,
       surface: 'overflow',
-      available: input.profileId === 'database',
-      run: input.onDatabaseSettings,
+      available: input.profileId === 'systems' || input.profileId === 'database',
+      run: input.onSettings,
     },
     {
       id: 'views',

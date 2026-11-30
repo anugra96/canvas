@@ -43,8 +43,6 @@ export function ReviewPanel({
   focusRequest,
   onClose,
   onReviewModeChange,
-  districtsEnabled,
-  onDistrictsEnabledChange,
   onOpenLevel,
   onOpenReadinessItem,
   onFocus,
@@ -72,8 +70,6 @@ export function ReviewPanel({
   focusRequest: { key: string; requestId: number } | null
   onClose: () => void
   onReviewModeChange: (mode: ReviewMode) => void
-  districtsEnabled: boolean
-  onDistrictsEnabledChange: (enabled: boolean) => void
   onOpenLevel: (level: LevelReadiness['level']) => void
   onOpenReadinessItem: (item: DesignReadinessItem) => void
   onFocus: (issue: CanvasProfileIssue) => void
@@ -128,19 +124,6 @@ export function ReviewPanel({
                 ))}
               </select>
             </label>
-          )}
-          {profile.id === 'systems' && (
-            <button
-              type="button"
-              className="review-districts"
-              aria-pressed={districtsEnabled}
-              title={districtsEnabled
-                ? 'Turn off group owners and ownership checks on this canvas'
-                : 'Turn on group owners and ownership checks on this canvas'}
-              onClick={() => onDistrictsEnabledChange(!districtsEnabled)}
-            >
-              Ownership checks
-            </button>
           )}
           {hiddenByModeCount > 0 && (
             <span className="review-hidden">

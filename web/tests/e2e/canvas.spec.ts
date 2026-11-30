@@ -1199,19 +1199,22 @@ test('gives a group an owner, hides owners with Ownership checks off, and No own
   await page.waitForTimeout(400)
 
   // Ownership checks off: no owner picker, no owner name; on brings both back. The owner stays saved.
-  await page.getByRole('button', { name: /Review/ }).click()
-  const panel = page.locator('.review-panel')
-  const checks = panel.getByRole('button', { name: 'Ownership checks', exact: true })
-  await expect(checks).toHaveAttribute('aria-pressed', 'true')
-  await checks.click()
-  await expect(checks).toHaveAttribute('aria-pressed', 'false')
-  await panel.getByRole('button', { name: 'Close review' }).click()
+  async function setOwnershipChecks(enabled: boolean) {
+    await page.getByRole('button', { name: 'More canvas actions' }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Systems settings' })
+    const checks = settings.getByLabel('Ownership checks', { exact: true })
+    if (enabled) await checks.check()
+    else await checks.uncheck()
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(settings).toBeHidden()
+  }
+
+  await setOwnershipChecks(false)
   await expect(page.locator('.group-owner')).toBeHidden()
   await selectGroup()
   await expect(page.getByLabel('Group owner', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: /Review/ }).click()
-  await checks.click()
-  await panel.getByRole('button', { name: 'Close review' }).click()
+  await setOwnershipChecks(true)
   await expect(page.locator('.group-owner')).toBeVisible()
 
   // No owner turns it back into a plain group; Undo restores the owner.

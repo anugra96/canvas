@@ -47,7 +47,7 @@ test('reviews SQLite issues from the live target before any save', async ({ page
   })
   await addTable(page, 'audit_log', 'app')
   await page.getByRole('button', { name: 'More canvas actions' }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Database settings' })
   await settings.getByRole('combobox', { name: 'Target', exact: true }).selectOption('sqlite')
   await settings.getByRole('button', { name: 'Save', exact: true }).click()

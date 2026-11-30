@@ -6,7 +6,6 @@ import {
   addApiResource,
   addDatabaseTable,
   canvasDatabaseTarget,
-  canvasPlatform,
   withCanvasDatabaseTarget,
   withCanvasPlatform,
   addReferenceToCanvas,
@@ -65,6 +64,7 @@ import { EditorChrome } from './EditorChrome'
 import { EditorDialogs } from './EditorDialogs'
 import { ExportDialog } from './ExportDialog'
 import type { ExportFormatId, ExportSettingsAction } from './exportFormats'
+import { SystemsSettingsDialog } from './SystemsSettingsDialog'
 import { useCanvasCommands } from './commands'
 import { useCanvasDocument } from './document/useCanvasDocument'
 import { makeEntityNode } from './graph/nodes'
@@ -195,6 +195,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
   const [addTableRequest, setAddTableRequest] = useState<{ schema?: string } | null>(null)
   const [databaseImportOpen, setDatabaseImportOpen] = useState(false)
   const [databaseSettingsOpen, setDatabaseSettingsOpen] = useState(false)
+  const [systemsSettingsOpen, setSystemsSettingsOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [compareHead, setCompareHead] = useState<JsonObject | null>(null)
   const [suppressions, setSuppressions] = useState<ValidationSuppression[]>(() => (
@@ -286,6 +287,8 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     changeDistrictsEnabled,
     databaseTarget,
     changeDatabaseTarget,
+    platform,
+    changePlatform,
     hasUnsavedWork,
     leave,
     status,
@@ -321,7 +324,6 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     onBack,
     onReloaded: () => window.setTimeout(() => void fitView({ padding: 0.25, maxZoom: 1.2 }), 0),
   })
-  const platform = useMemo(() => canvasPlatform(baseCanvas), [baseCanvas])
 
   const graph = useCanvasGraph({
     nodes,
@@ -376,6 +378,11 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
   })
 
   const openDatabaseSettings = useCallback(() => setDatabaseSettingsOpen(true), [])
+  const openSystemsSettings = useCallback(() => setSystemsSettingsOpen(true), [])
+  const openSettings = useCallback(() => {
+    if (isDatabase) setDatabaseSettingsOpen(true)
+    else if (isSystems) setSystemsSettingsOpen(true)
+  }, [isDatabase, isSystems])
 
   const openNodeEditor = useCallback((id: string, fieldKey?: string) => {
     editRequestToken.current += 1
@@ -651,23 +658,23 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
   const terraformExport = useCallback(() => {
     const canvas = withCanvasPlatform(
       fromFlowCanvas(nodes, edges, baseCanvas),
-      canvasPlatform(baseCanvas),
+      platform,
     )
     return {
       text: exportTerraform(canvas, { title }),
       filename: `${titleSlug(title)}.tf`,
     }
-  }, [baseCanvas, edges, nodes, title])
+  }, [baseCanvas, edges, nodes, platform, title])
 
   const copyCanvasFile = useCallback(() => {
     const canvas = withCanvasDatabaseTarget(
-      withCanvasPlatform(fromFlowCanvas(nodes, edges, baseCanvas), canvasPlatform(baseCanvas)),
+      withCanvasPlatform(fromFlowCanvas(nodes, edges, baseCanvas), platform),
       databaseTarget,
     )
     void navigator.clipboard.writeText(JSON.stringify(canvas, null, 2))
       .then(() => setNotice('Copied the canvas file.'))
       .catch(() => setError('Clipboard access was denied.'))
-  }, [baseCanvas, databaseTarget, edges, nodes, setError, setNotice])
+  }, [baseCanvas, databaseTarget, edges, nodes, platform, setError, setNotice])
 
   const onExportFormat = useCallback((id: ExportFormatId) => {
     const downloadTextOutput = (output: { filename: string; text: string }, mediaType: string) => {
@@ -1054,7 +1061,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     onAddResource: () => setAddResourceOpen(true),
     onStandardErrors: standardErrors,
     selectedEndpointCount,
-    onDatabaseSettings: openDatabaseSettings,
+    onSettings: openSettings,
     onCompare: openCompare,
     onHelp: () => setHelpOpen(true),
     onDuplicate: graph.duplicateSelection,
@@ -1093,6 +1100,8 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             isDatabase={isDatabase}
             databaseTarget={databaseTarget}
             onDatabaseSettings={openDatabaseSettings}
+            platform={platform}
+            onOpenSettings={openSettings}
             status={status}
             retrying={retryScheduled}
             commands={commands}
@@ -1139,7 +1148,6 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             reviewMode={reviewMode}
             onReviewModeChange={changeReviewMode}
             districtsEnabled={districtsEnabled}
-            onDistrictsEnabledChange={changeDistrictsEnabled}
             onOpenLevel={openLevelInViews}
             showDatabaseEmptyPanel={isDatabase && visibleNodes.length === 0}
             onAddTableFromEmpty={() => setAddTableRequest({})}
@@ -1238,6 +1246,20 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
               onClose={() => setDatabaseSettingsOpen(false)}
             />
           )}
+          {systemsSettingsOpen && isSystems && (
+            <SystemsSettingsDialog
+              initialPlatform={platform}
+              initialDistrictsEnabled={districtsEnabled}
+              onSave={(nextPlatform, nextDistrictsEnabled) => {
+                if (nextPlatform !== platform) changePlatform(nextPlatform)
+                if (nextDistrictsEnabled !== districtsEnabled) {
+                  changeDistrictsEnabled(nextDistrictsEnabled)
+                }
+                setSystemsSettingsOpen(false)
+              }}
+              onClose={() => setSystemsSettingsOpen(false)}
+            />
+          )}
           <ExportDialog
             open={exportOpen}
             title={title}
@@ -1253,6 +1275,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             onSettings={(action: ExportSettingsAction) => {
               setExportOpen(false)
               if (action === 'target') openDatabaseSettings()
+              else openSystemsSettings()
             }}
             onDownload={(id) => guardExport('Export', () => onExportFormat(id))}
             onCopy={(id) => guardExport('Export copy', () => onCopyFormat(id))}
