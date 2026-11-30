@@ -273,6 +273,8 @@ export function useCanvasDocument({
     setError('')
     try {
       for (;;) {
+        setStatus('saving')
+        setError('')
         const revision = revisionRef.current
         try {
           const saved = await client.saveCanvas(document.id, requestEtag, canvas)

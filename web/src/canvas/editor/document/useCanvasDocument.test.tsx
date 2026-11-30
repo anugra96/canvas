@@ -125,6 +125,49 @@ describe('useCanvasDocument save revisions', () => {
     expect(harness.result.current.status).toBe('saved')
   })
 
+  it('reports saving while the follow-up save after a stale response is in flight', async () => {
+    let finishFirst: (saved: CanvasDocument) => void = () => undefined
+    let finishSecond: (saved: CanvasDocument) => void = () => undefined
+    const first = new Promise<CanvasDocument>((resolve) => {
+      finishFirst = resolve
+    })
+    const second = new Promise<CanvasDocument>((resolve) => {
+      finishSecond = resolve
+    })
+    const saveCanvas = vi.fn()
+      .mockImplementationOnce(() => first)
+      .mockImplementationOnce(() => second)
+    const initial = emptyProfiled()
+    const harness = createHarness({
+      document: documentWith(initial),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.markDirty())
+    let inFlight: Promise<CanvasDocument | null> | null = null
+    act(() => {
+      inFlight = harness.result.current.save()
+    })
+    act(() => harness.result.current.markDirty())
+
+    await act(async () => {
+      finishFirst(documentWith(initial, 'etag-first'))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(saveCanvas).toHaveBeenCalledTimes(2)
+    expect(harness.result.current.saving).toBe(true)
+    expect(harness.result.current.status).toBe('saving')
+
+    await act(async () => {
+      finishSecond(documentWith(initial, 'etag-second'))
+      await inFlight
+    })
+    expect(harness.result.current.saving).toBe(false)
+    expect(harness.result.current.status).toBe('saved')
+  })
+
   it('keeps a canvas flag changed during the flight and sends it on the next save', async () => {
     let finishFirst: (saved: CanvasDocument) => void = () => undefined
     const first = new Promise<CanvasDocument>((resolve) => {
