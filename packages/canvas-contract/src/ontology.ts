@@ -158,7 +158,7 @@ export const DEFAULT_ONTOLOGY: Ontology = {
           key: 'kind',
           label: 'Kind',
           type: 'select',
-          options: ['service', 'api', 'database', 'queue', 'worker', 'job', 'cli', 'external'],
+          options: ['service', 'api', 'database', 'queue', 'worker', 'job', 'cli', 'external', 'storage'],
           defaultValue: 'service',
           required: true,
         },

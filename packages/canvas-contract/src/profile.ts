@@ -8,6 +8,7 @@ import {
   type Ontology,
 } from './ontology'
 import { DATABASE_TARGETS, canvasDatabaseTarget } from './databaseTarget'
+import { PLATFORMS } from './platform'
 import { validateSqliteTarget } from './database/targets/sqlite'
 import { canvasDistrictsEnabled } from './districts'
 import { validateZoning } from './zoning'
@@ -43,6 +44,7 @@ export const canvasProfileMetadataSchema = z
     // false turns districts off for the canvas: no zoning rules, no district controls. Absent means on.
     districts: z.boolean().optional(),
     target: z.enum(DATABASE_TARGETS).optional(),
+    platform: z.enum(PLATFORMS).optional(),
   })
   .passthrough()
 

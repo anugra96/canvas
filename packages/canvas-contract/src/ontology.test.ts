@@ -24,6 +24,12 @@ describe('default ontology', () => {
     }
   })
 
+  it('offers storage as a System kind', () => {
+    const system = findEntityType(DEFAULT_ONTOLOGY, 'system')
+    const kind = system?.fields.find((field) => field.key === 'kind')
+    expect(kind?.options).toContain('storage')
+  })
+
   it('renders structured fields into an obsidian-friendly markdown summary', () => {
     const repository = findEntityType(DEFAULT_ONTOLOGY, 'repository')
     expect(repository).toBeTruthy()
