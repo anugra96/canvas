@@ -43,20 +43,25 @@ export class MemoryCanvasStore implements CanvasStore {
     principal: CanvasPrincipal,
     canvas: JsonCanvas = structuredClone(EMPTY_CANVAS),
   ): Promise<CanvasDocument> {
-    const id = createCanvasId()
-    const document: CanvasDocument = {
-      id,
-      title,
-      schemaVersion: CURRENT_CANVAS_DOCUMENT_SCHEMA_VERSION,
-      etag: nextEtag(),
-      updatedAt: now(),
-      updatedBy: principal.displayName,
-      nodeCount: canvas.nodes?.length ?? 0,
-      edgeCount: canvas.edges?.length ?? 0,
-      canvas: structuredClone(canvas),
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const id = createCanvasId()
+      const key = this.key(tenantId, id)
+      if (this.documents.has(key)) continue
+      const document: CanvasDocument = {
+        id,
+        title,
+        schemaVersion: CURRENT_CANVAS_DOCUMENT_SCHEMA_VERSION,
+        etag: nextEtag(),
+        updatedAt: now(),
+        updatedBy: principal.displayName,
+        nodeCount: canvas.nodes?.length ?? 0,
+        edgeCount: canvas.edges?.length ?? 0,
+        canvas: structuredClone(canvas),
+      }
+      this.documents.set(key, document)
+      return structuredClone(document)
     }
-    this.documents.set(this.key(tenantId, id), document)
-    return structuredClone(document)
+    throw new Error('Could not allocate a canvas id.')
   }
 
   async get(tenantId: string, id: string): Promise<CanvasDocument | null> {

@@ -63,6 +63,28 @@ function tenantPrefix(tenantId: string): string {
   return `tenants/${safeSegment(tenantId)}/canvases/`
 }
 
+type S3CanvasDocument = CanvasDocument & { deletedAt?: string }
+
+interface ReadDocument {
+  document: CanvasDocument
+  etag: string
+}
+
+function isDeleted(document: CanvasDocument): boolean {
+  return typeof (document as S3CanvasDocument).deletedAt === 'string'
+}
+
+function isPreconditionFailed(error: unknown): boolean {
+  const candidate = error as {
+    name?: string
+    code?: string
+    $metadata?: { httpStatusCode?: number }
+  }
+  return candidate.name === 'PreconditionFailed'
+    || candidate.code === 'PreconditionFailed'
+    || candidate.$metadata?.httpStatusCode === 412
+}
+
 export class S3CanvasStore implements CanvasStore {
   private readonly client: S3Client
   private readonly bucket: string
@@ -102,7 +124,7 @@ export class S3CanvasStore implements CanvasStore {
     return this.ready
   }
 
-  private async readDocument(tenantId: string, id: string): Promise<CanvasDocument | null> {
+  private async readDocument(tenantId: string, id: string): Promise<ReadDocument | null> {
     await this.ensureBucket()
     try {
       const response = await this.client.send(new GetObjectCommand({
@@ -110,8 +132,11 @@ export class S3CanvasStore implements CanvasStore {
         Key: objectKey(tenantId, id),
       }))
       const body = await response.Body?.transformToString()
-      if (!body) return null
-      return migrateCanvasDocument(JSON.parse(body) as CanvasDocument)
+      if (!body || !response.ETag) return null
+      return {
+        document: migrateCanvasDocument(JSON.parse(body) as CanvasDocument),
+        etag: response.ETag,
+      }
     } catch (error) {
       if ((error as { name?: string }).name === 'NoSuchKey') return null
       const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode
@@ -120,14 +145,26 @@ export class S3CanvasStore implements CanvasStore {
     }
   }
 
-  private async writeDocument(tenantId: string, document: CanvasDocument): Promise<void> {
+  private async writeDocument(
+    tenantId: string,
+    document: CanvasDocument,
+    condition: { ifMatch?: string; ifNoneMatch?: string } = {},
+  ): Promise<void> {
     await this.ensureBucket()
     await this.client.send(new PutObjectCommand({
       Bucket: this.bucket,
       Key: objectKey(tenantId, document.id),
       Body: `${JSON.stringify(document, null, 2)}\n`,
       ContentType: 'application/json',
+      ...(condition.ifMatch === undefined ? {} : { IfMatch: condition.ifMatch }),
+      ...(condition.ifNoneMatch === undefined ? {} : { IfNoneMatch: condition.ifNoneMatch }),
     }))
+  }
+
+  private async latestAfterPrecondition(tenantId: string, id: string): Promise<never> {
+    const latest = await this.readDocument(tenantId, id)
+    if (!latest || isDeleted(latest.document)) throw new CanvasNotFoundError(id)
+    throw new CanvasConflictError(latest.document)
   }
 
   async list(tenantId: string): Promise<CanvasSummary[]> {
@@ -149,7 +186,8 @@ export class S3CanvasStore implements CanvasStore {
         const text = await body.Body?.transformToString()
         if (!text) continue
         try {
-          documents.push(migrateCanvasDocument(JSON.parse(text) as CanvasDocument))
+          const document = migrateCanvasDocument(JSON.parse(text) as CanvasDocument)
+          if (!isDeleted(document)) documents.push(document)
         } catch {
           continue
         }
@@ -168,23 +206,31 @@ export class S3CanvasStore implements CanvasStore {
     principal: CanvasPrincipal,
     canvas: JsonCanvas = structuredClone(EMPTY_CANVAS),
   ): Promise<CanvasDocument> {
-    const document: CanvasDocument = {
-      id: createCanvasId(),
-      title,
-      schemaVersion: CURRENT_CANVAS_DOCUMENT_SCHEMA_VERSION,
-      etag: nextEtag(),
-      updatedAt: now(),
-      updatedBy: principal.displayName,
-      nodeCount: canvas.nodes?.length ?? 0,
-      edgeCount: canvas.edges?.length ?? 0,
-      canvas: structuredClone(canvas),
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const document: CanvasDocument = {
+        id: createCanvasId(),
+        title,
+        schemaVersion: CURRENT_CANVAS_DOCUMENT_SCHEMA_VERSION,
+        etag: nextEtag(),
+        updatedAt: now(),
+        updatedBy: principal.displayName,
+        nodeCount: canvas.nodes?.length ?? 0,
+        edgeCount: canvas.edges?.length ?? 0,
+        canvas: structuredClone(canvas),
+      }
+      try {
+        await this.writeDocument(tenantId, document, { ifNoneMatch: '*' })
+        return document
+      } catch (error) {
+        if (!isPreconditionFailed(error)) throw error
+      }
     }
-    await this.writeDocument(tenantId, document)
-    return document
+    throw new Error('Could not allocate a canvas id.')
   }
 
   async get(tenantId: string, id: string): Promise<CanvasDocument | null> {
-    return this.readDocument(tenantId, id)
+    const latest = await this.readDocument(tenantId, id)
+    return latest && !isDeleted(latest.document) ? latest.document : null
   }
 
   async save(
@@ -195,10 +241,10 @@ export class S3CanvasStore implements CanvasStore {
     principal: CanvasPrincipal,
   ): Promise<CanvasDocument> {
     const current = await this.readDocument(tenantId, id)
-    if (!current) throw new CanvasNotFoundError(id)
-    if (current.etag !== ifMatch) throw new CanvasConflictError(current)
+    if (!current || isDeleted(current.document)) throw new CanvasNotFoundError(id)
+    if (current.document.etag !== ifMatch) throw new CanvasConflictError(current.document)
     const next: CanvasDocument = {
-      ...current,
+      ...current.document,
       etag: nextEtag(),
       updatedAt: now(),
       updatedBy: principal.displayName,
@@ -206,7 +252,12 @@ export class S3CanvasStore implements CanvasStore {
       edgeCount: canvas.edges?.length ?? 0,
       canvas,
     }
-    await this.writeDocument(tenantId, next)
+    try {
+      await this.writeDocument(tenantId, next, { ifMatch: current.etag })
+    } catch (error) {
+      if (!isPreconditionFailed(error)) throw error
+      await this.latestAfterPrecondition(tenantId, id)
+    }
     return next
   }
   async rename(
@@ -217,23 +268,38 @@ export class S3CanvasStore implements CanvasStore {
     principal: CanvasPrincipal,
   ): Promise<CanvasDocument> {
     const current = await this.readDocument(tenantId, id)
-    if (!current) throw new CanvasNotFoundError(id)
-    if (current.etag !== ifMatch) throw new CanvasConflictError(current)
+    if (!current || isDeleted(current.document)) throw new CanvasNotFoundError(id)
+    if (current.document.etag !== ifMatch) throw new CanvasConflictError(current.document)
     const next: CanvasDocument = {
-      ...current,
+      ...current.document,
       title,
       etag: nextEtag(),
       updatedAt: now(),
       updatedBy: principal.displayName,
     }
-    await this.writeDocument(tenantId, next)
+    try {
+      await this.writeDocument(tenantId, next, { ifMatch: current.etag })
+    } catch (error) {
+      if (!isPreconditionFailed(error)) throw error
+      await this.latestAfterPrecondition(tenantId, id)
+    }
     return next
   }
 
   async remove(tenantId: string, id: string, ifMatch: string): Promise<void> {
     const current = await this.readDocument(tenantId, id)
-    if (!current) throw new CanvasNotFoundError(id)
-    if (current.etag !== ifMatch) throw new CanvasConflictError(current)
+    if (!current || isDeleted(current.document)) throw new CanvasNotFoundError(id)
+    if (current.document.etag !== ifMatch) throw new CanvasConflictError(current.document)
+    const claimed: S3CanvasDocument = {
+      ...current.document,
+      deletedAt: now(),
+    }
+    try {
+      await this.writeDocument(tenantId, claimed, { ifMatch: current.etag })
+    } catch (error) {
+      if (!isPreconditionFailed(error)) throw error
+      await this.latestAfterPrecondition(tenantId, id)
+    }
     await this.client.send(new CopyObjectCommand({
       Bucket: this.bucket,
       CopySource: `${this.bucket}/${objectKey(tenantId, id)}`,

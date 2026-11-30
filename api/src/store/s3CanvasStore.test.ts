@@ -1,4 +1,6 @@
 import type { S3Client } from '@aws-sdk/client-s3'
+import { createHash } from 'node:crypto'
+
 import { describe, expect, it } from 'vitest'
 
 import type { CanvasPrincipal } from '../auth'
@@ -13,30 +15,52 @@ const principal: CanvasPrincipal = {
   tenantId: 'local',
 }
 
+interface StoredObject {
+  body: string
+  etag: string
+}
+
+function md5Etag(body: string): string {
+  return `"${createHash('md5').update(body).digest('hex')}"`
+}
+
+function preconditionFailed(): Error {
+  const error = new Error('Precondition failed')
+  error.name = 'PreconditionFailed'
+  return error
+}
+
 function fakeClient() {
-  const objects = new Map<string, string>()
+  const objects = new Map<string, StoredObject>()
   const client = {
     async send(command: { constructor: { name: string }; input: Record<string, unknown> }) {
       const name = command.constructor.name
       if (name === 'HeadBucketCommand') return {}
       if (name === 'PutObjectCommand') {
-        objects.set(String(command.input.Key), String(command.input.Body))
-        return {}
+        const key = String(command.input.Key)
+        const existing = objects.get(key)
+        if (command.input.IfNoneMatch === '*' && existing) throw preconditionFailed()
+        if (command.input.IfMatch !== undefined && existing?.etag !== command.input.IfMatch) {
+          throw preconditionFailed()
+        }
+        const body = String(command.input.Body)
+        objects.set(key, { body, etag: md5Etag(body) })
+        return { ETag: md5Etag(body) }
       }
       if (name === 'GetObjectCommand') {
-        const body = objects.get(String(command.input.Key))
-        if (body === undefined) {
+        const object = objects.get(String(command.input.Key))
+        if (object === undefined) {
           const error = new Error('Not found')
           error.name = 'NoSuchKey'
           throw error
         }
-        return { Body: { transformToString: async () => body } }
+        return { Body: { transformToString: async () => object.body }, ETag: object.etag }
       }
       if (name === 'CopyObjectCommand') {
         const source = String(command.input.CopySource).replace(/^[^/]+\//, '')
-        const body = objects.get(source)
-        if (body === undefined) throw new Error(`Missing copy source ${source}`)
-        objects.set(String(command.input.Key), body)
+        const original = objects.get(source)
+        if (original === undefined) throw new Error(`Missing copy source ${source}`)
+        objects.set(String(command.input.Key), { ...original })
         return {}
       }
       if (name === 'DeleteObjectCommand') {
