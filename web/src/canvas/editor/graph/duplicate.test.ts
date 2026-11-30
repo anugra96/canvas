@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CanvasEdge, CanvasNode } from '@canvas/contract'
+import { getGroupMembers, type CanvasEdge, type CanvasNode } from '@canvas/contract'
 
 import { toFlowEdge, toFlowNode, type CanvasFlowEdge, type CanvasFlowNode } from '../../model/adapter'
 import { duplicateSelection } from './duplicate'
@@ -22,6 +22,22 @@ function node(
     }
     : { id, type: 'text', x: 0, y: 0, width: 100, height: 50, text: id }
   return { ...toFlowNode(raw as CanvasNode), selected: options.selected }
+}
+
+function namedNode(id: string, name: string, options: { selected?: boolean } = {}): CanvasFlowNode {
+  return {
+    ...toFlowNode({
+      id,
+      type: 'text',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 50,
+      text: name,
+      app: { entityType: 'system', fields: { name, kind: 'service' } },
+    } as CanvasNode),
+    selected: options.selected,
+  }
 }
 
 function edge(source: string, target: string, selected = false): CanvasFlowEdge {
@@ -88,5 +104,37 @@ describe('duplicateSelection', () => {
     const group = result.nodes.find((item) => item.type === 'group')
     expect(group?.data.raw.type === 'group' ? group.data.raw.app?.groupMembers : undefined)
       .toEqual(expected.groupMembers)
+  })
+})
+
+describe('duplicateSelection names and groups', () => {
+  it('adds a copy suffix and keeps the clone in the original group', () => {
+    const nodes = [
+      node('group', { groupMembers: ['original'] }),
+      namedNode('original', 'Public API', { selected: true }),
+    ]
+    const result = duplicateSelection({
+      nodes,
+      edges: [],
+      createId: ids('clone'),
+    })
+
+    expect(result.nodes[0]?.data.entity?.fields.name).toBe('Public API copy')
+    expect(result.groupUpdates.map((group) => group.id)).toEqual(['group'])
+    expect(getGroupMembers(result.groupUpdates[0]!.data.raw)).toEqual(['original', 'clone'])
+  })
+
+  it('numbers later copies after the names already on the canvas', () => {
+    const nodes = [
+      namedNode('original', 'Public API', { selected: true }),
+      namedNode('existing-copy', 'Public API copy'),
+    ]
+    const result = duplicateSelection({
+      nodes,
+      edges: [],
+      createId: ids('clone'),
+    })
+
+    expect(result.nodes[0]?.data.entity?.fields.name).toBe('Public API copy 2')
   })
 })

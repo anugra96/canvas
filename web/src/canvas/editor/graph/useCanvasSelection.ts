@@ -146,7 +146,12 @@ export function useCanvasSelection({
       createId: createNodeId,
     })
     if (clones.nodes.length === 0) return
-    setNodes((current) => insertNodes(current, clones.nodes))
+    setNodes((current) => {
+      const inserted = insertNodes(current, clones.nodes)
+      if (clones.groupUpdates.length === 0) return inserted
+      const updates = new Map(clones.groupUpdates.map((group) => [group.id, group]))
+      return inserted.map((node) => updates.get(node.id) ?? node)
+    })
     setEdges((current) => [
       ...current.map((edge) => ({ ...edge, selected: false })),
       ...clones.edges,
