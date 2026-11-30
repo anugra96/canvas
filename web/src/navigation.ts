@@ -49,6 +49,15 @@ export function setNavigationGuard(guard: NavigationGuard | null): void {
   navigationGuard = guard
 }
 
+/**
+ * Runs an in-app navigation through the open editor's guard. The guard takes over by calling
+ * `proceed` once leaving is allowed; without one, `proceed` runs immediately.
+ */
+export function navigateWithGuard(proceed: () => void): void {
+  if (navigationGuard?.(proceed)) return
+  proceed()
+}
+
 /** The open-canvas trail, mirrored to the URL so reload, links, and Back/Forward work. */
 export function useCanvasTrail() {
   const [trail, setTrailState] = useState(trailFromLocation)

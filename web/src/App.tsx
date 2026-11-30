@@ -5,7 +5,7 @@ import { useAuth } from './auth/AuthContext'
 import { CanvasListPage } from './pages/CanvasListPage'
 import { AppearanceMenu } from './AppearanceMenu'
 import { AvatarMenu } from './AvatarMenu'
-import { useCanvasTrail } from './navigation'
+import { navigateWithGuard, useCanvasTrail } from './navigation'
 
 const CanvasEditorPage = lazy(() => import('./pages/CanvasEditorPage').then((module) => ({
   default: module.CanvasEditorPage,
@@ -20,7 +20,7 @@ export default function App() {
   return (
     <div className={`app-shell${selectedCanvasId ? ' editing' : ''}`}>
       <header className="topbar">
-        <button className="brand" onClick={() => setCanvasTrail(() => [])}>
+        <button className="brand" onClick={() => navigateWithGuard(() => setCanvasTrail(() => []))}>
           <span className="brand-mark">C</span>
           <span>
             <strong>Canvas</strong>
