@@ -70,6 +70,7 @@ the first accessibility read after load can be empty.
 | `button "Add"` | Menu of card types for this profile (`menuitem` per type) |
 | `button "Display"` | Edge and label visibility presets |
 | `button "More canvas actions"` | Replan layout for the profile (then `button "Apply"` in `region "Layout preview"`), `Fit cards to content`, `Zoom to fit`, export for the profile (`Export DDL`, `Export OpenAPI YAML`), `Download .canvas`, `Screenshot`, `Keyboard shortcuts`. Database `Export DDL` and `Copy DDL` need `Target: PostgreSQL` or `SQLite` in Database settings |
+| `button "Database target: No target"` (or `PostgreSQL` / `SQLite`) | Beside the Database profile badge: shows the current target and opens `dialog "Database settings"` when clicked |
 | `menuitem "Database settings"` | Database canvases: open `dialog "Database settings"`; `combobox "Target"` chooses `PostgreSQL` or `SQLite` (`DynamoDB` stays disabled); the hint below says what the choice changes; `Save` updates the target and stored Database definition, creating the definition only when fields change. No Database card is drawn |
 | `button "Add table here"` | In a Schema lane header: open Add table with that lane's schema filled in |
 | `button "Connect"` | Shown when one card is selected (Raw, Systems): click it, then the target card |
@@ -78,7 +79,10 @@ the first accessibility read after load can be empty.
 | `combobox "Endpoint"` | Shown for one selected `uses` line to an API System: picks the endpoint the call uses, or `No endpoint` |
 | `button "Create or open API canvas"` | In an API System's editor: creates and links an API canvas, then opens it on the next click |
 | `button "Create or open Database canvas"` | In a Database System's editor: creates and links a Database canvas, then opens it on the next click |
-| `button "Review"` | Issues and level readiness; close with `button "Close review"` |
+| `button "Review: Ready to export"` or `button "Review: <n> to finish"` | Opens the Review checklist, issues, and level readiness; the visible label is the state, the accessible name always starts with `Review:`. Close with `button "Close review"` |
+| `button "Show <checklist item>"` | In the Review checklist: selects the first card concerned by that item |
+| `button "Fix"` | On a Review issue row or an Export blocked row: selects the card or line and opens its editor (the field when the issue names one) |
+| `button "More actions for <issue>"` | Secondary issue actions; opens the ignore-reason prompt, then `button "Ignore"` |
 | `button "Fit View"` | Fit all cards in view. Use it before double-clicking a card that may be off-screen |
 | `button "Undo"`, `button "Redo"` | Undo the last change |
 
