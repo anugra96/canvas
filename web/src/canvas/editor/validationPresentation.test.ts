@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest'
 import {
   DATABASE_PROFILE,
   DEFAULT_ONTOLOGY,
+  PROFILE_ISSUE_CODES,
   SYSTEMS_PROFILE,
   type CanvasProfileIssue,
 } from '@canvas/contract'
 
 import { toFlowEdge, toFlowNode } from '../model/adapter'
 import type { PrioritizedValidationIssue } from './prioritizeIssues'
-import { buildValidationGroups, safeFixesForGroups } from './validationPresentation'
+import { buildValidationGroups, profileIssueCopy, safeFixesForGroups } from './validationPresentation'
 
 function node(id: string, entityType: string, name: string) {
   return toFlowNode({
@@ -36,6 +37,15 @@ function issue(edgeId: string): CanvasProfileIssue {
 function entry(value: CanvasProfileIssue): PrioritizedValidationIssue {
   return { issue: value, connections: 2, score: 2_000 }
 }
+
+describe('profile issue presentation', () => {
+  it.each(PROFILE_ISSUE_CODES)('gives %s a plain label and a why line', (code) => {
+    const copy = profileIssueCopy(code)
+    expect(copy.label.trim()).not.toBe('')
+    expect(copy.why.trim()).not.toBe('')
+    expect(copy.label).not.toBe(code)
+  })
+})
 
 describe('validation presentation', () => {
   it('offers the only legal relation as a safe fix and uses card names', () => {

@@ -236,6 +236,10 @@ const ISSUE_COPY: Record<CanvasProfileIssue['code'], { label: string; why: strin
   },
 }
 
+export function profileIssueCopy(code: CanvasProfileIssue['code']): { label: string; why: string } {
+  return ISSUE_COPY[code]
+}
+
 function isZoningCode(code: CanvasProfileIssue['code']): boolean {
   return code === 'unzoned_card'
     || code === 'district_without_owner'

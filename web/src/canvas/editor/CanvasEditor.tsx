@@ -1143,10 +1143,10 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             <PublishBlockedDialog
               label={blockedExport.label}
               issues={validation.publishBlockingIssues}
-              onShow={(issue) => {
+              onFix={(issue) => {
                 setBlockedExport(null)
                 setViewsOpen(false)
-                validation.openValidationIssue(issue)
+                validation.fixValidationIssue(issue)
               }}
               onIgnore={(issue, reason) => validation.ignoreValidationIssue(issue, reason)}
               onClose={() => setBlockedExport(null)}
