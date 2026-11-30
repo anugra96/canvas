@@ -27,10 +27,11 @@ export function makeEntityNode(
   entityTypeId: string,
   position: { x: number; y: number },
   ontology: Ontology,
+  fieldOverrides: Record<string, string> = {},
 ): CanvasNode | null {
   const entityType = findEntityType(ontology, entityTypeId)
   if (!entityType) return null
-  const fields = emptyEntityFields(entityType)
+  const fields = { ...emptyEntityFields(entityType), ...fieldOverrides }
   const node = {
     id: createNodeId(),
     type: 'text',

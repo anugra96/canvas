@@ -1156,6 +1156,12 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             onAddTableFromEmpty={() => setAddTableRequest({})}
             onAddEnumFromEmpty={() => graph.addEntityAtCenter('db_enum')}
             onImportDdlFromEmpty={() => setDatabaseImportOpen(true)}
+            showSystemsStarterPanel={isSystems && nodes.length === 0}
+            onAddSystemFromStarter={() => graph.addEntityAtCenter('system')}
+            onAddTeamFromStarter={() => graph.addEntityAtCenter('actor', { kind: 'team' })}
+            showApiStarterPanel={isApi && nodes.length === 0}
+            onAddApiFromStarter={() => graph.addEntityAtCenter('api_definition')}
+            onAddResourceFromStarter={() => setAddResourceOpen(true)}
             />
             </NodeEditRequestContext.Provider>
           </ApiDesignProvider>

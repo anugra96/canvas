@@ -147,7 +147,7 @@ export function useCanvasPlacement({
     insertPlaced(raw)
   }, [centerPosition, insertPlaced, ontology])
 
-  const addEntityAtCenter = useCallback((entityTypeId: string) => {
+  const addEntityAtCenter = useCallback((entityTypeId: string, fieldOverrides: Record<string, string> = {}) => {
     const entityType = findEntityType(ontology, entityTypeId)
     if (!entityType) return
     if (!isSystems) {
@@ -158,6 +158,7 @@ export function useCanvasPlacement({
       entityTypeId,
       centerPosition(entityType.defaultSize.width, entityType.defaultSize.height),
       ontology,
+      fieldOverrides,
     )
     if (!raw) return
     insertPlaced(raw)

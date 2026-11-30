@@ -32,6 +32,7 @@ import type { Connection, EdgeChange } from '@xyflow/react'
 import type { CanvasClient } from '../../api/client'
 import { CanvasBackdrop } from '../backdrop/CanvasBackdrop'
 import { DatabaseEmptyPanel } from '../database/DatabaseEmptyPanel'
+import { ApiStarterPanel, SystemsStarterPanel } from './StarterPanels'
 import { nodeDimensions, type CanvasFlowEdge, type CanvasFlowNode } from '../model/adapter'
 import { useCanvasEditorActions } from './CanvasEditorContext'
 import { CanvasNodeIndexContext } from './CanvasNodeIndexContext'
@@ -102,6 +103,12 @@ interface CanvasWorkspaceProps {
   onAddTableFromEmpty: () => void
   onAddEnumFromEmpty: () => void
   onImportDdlFromEmpty: () => void
+  showSystemsStarterPanel: boolean
+  onAddSystemFromStarter: () => void
+  onAddTeamFromStarter: () => void
+  showApiStarterPanel: boolean
+  onAddApiFromStarter: () => void
+  onAddResourceFromStarter: () => void
 }
 
 export function CanvasWorkspace({
@@ -134,6 +141,12 @@ export function CanvasWorkspace({
   onAddTableFromEmpty,
   onAddEnumFromEmpty,
   onImportDdlFromEmpty,
+  showSystemsStarterPanel,
+  onAddSystemFromStarter,
+  onAddTeamFromStarter,
+  showApiStarterPanel,
+  onAddApiFromStarter,
+  onAddResourceFromStarter,
 }: CanvasWorkspaceProps) {
   const apiDesign = useApiDesign()
   const actions = useCanvasEditorActions()
@@ -427,6 +440,18 @@ export function CanvasWorkspace({
           onAddTable={onAddTableFromEmpty}
           onAddEnum={onAddEnumFromEmpty}
           onImportDdl={onImportDdlFromEmpty}
+        />
+      )}
+      {showSystemsStarterPanel && (
+        <SystemsStarterPanel
+          onAddSystem={onAddSystemFromStarter}
+          onAddTeam={onAddTeamFromStarter}
+        />
+      )}
+      {showApiStarterPanel && (
+        <ApiStarterPanel
+          onAddApi={onAddApiFromStarter}
+          onAddResource={onAddResourceFromStarter}
         />
       )}
       {graph.layoutPreview && (
