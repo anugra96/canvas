@@ -121,10 +121,6 @@ export function useCanvasLinks({
   ) => {
     const node = nodes.find((candidate) => candidate.id === nodeId)
     if (!node) return
-    if (hasUnsavedWork) {
-      const saved = await save()
-      if (!saved) return
-    }
     const linkLabel = targetProfile === 'api' ? 'API canvas' : 'Database canvas'
     setError('')
     try {
@@ -136,6 +132,10 @@ export function useCanvasLinks({
       if (linkedCanvas) {
         await leave(() => onOpenLinkedCanvas(linkedCanvas.canvasId, linkedCanvas.label ?? linkLabel))
         return
+      }
+      if (hasUnsavedWork) {
+        const saved = await save()
+        if (!saved) return
       }
       const child = await client.createCanvas(cardTitle, targetProfile)
       updateCanvasLinks(nodeId, (current) => [...current, createCanvasLink(child.id, linkLabel)])
