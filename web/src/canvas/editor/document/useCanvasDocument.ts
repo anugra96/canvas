@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   canvasDatabaseTarget,
@@ -43,6 +43,20 @@ interface UseCanvasDocumentInput {
   onReloaded?: () => void
 }
 
+type SaveOutcome =
+  | { kind: 'saved'; document: CanvasDocument }
+  | { kind: 'conflict' }
+  | { kind: 'failed'; reason: string }
+
+interface LocalCanvasState {
+  nodes: CanvasFlowNode[]
+  edges: CanvasFlowEdge[]
+  suppressions: ValidationSuppression[]
+  reviewMode: ReviewMode
+  districtsEnabled: boolean
+  databaseTarget?: DatabaseTarget
+}
+
 export function useCanvasDocument({
   client,
   document,
@@ -62,41 +76,74 @@ export function useCanvasDocument({
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameBusy, setRenameBusy] = useState(false)
   const [baseCanvas, setBaseCanvas] = useState<JsonCanvas>(document.canvas)
+  const baseCanvasRef = useRef(document.canvas)
   const [reviewMode, setReviewMode] = useState<ReviewMode>(() => canvasReviewMode(document.canvas))
   const effectiveReviewMode: ReviewMode = reviewModesEnabled ? reviewMode : 'design'
   const [districtsEnabled, setDistrictsEnabled] = useState(() => canvasDistrictsEnabled(document.canvas))
   const [databaseTarget, setDatabaseTarget] = useState<DatabaseTarget | undefined>(
     () => canvasDatabaseTarget(document.canvas),
   )
-  const [etag, setEtag] = useState(document.etag)
+  const etagRef = useRef(document.etag)
   const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<SaveStatus>('saved')
   const [saveFailures, setSaveFailures] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [conflicts, setConflicts] = useState<MergeConflict[]>([])
   const [pendingLocal, setPendingLocal] = useState<JsonCanvas | null>(null)
+  const revisionRef = useRef(0)
+  const inFlightRef = useRef<Promise<SaveOutcome> | null>(null)
+  const localRef = useRef<LocalCanvasState>({
+    nodes,
+    edges,
+    suppressions,
+    reviewMode: effectiveReviewMode,
+    districtsEnabled,
+    databaseTarget,
+  })
+  useEffect(() => {
+    localRef.current = {
+      nodes,
+      edges,
+      suppressions,
+      reviewMode: effectiveReviewMode,
+      districtsEnabled,
+      databaseTarget,
+    }
+  }, [databaseTarget, districtsEnabled, edges, effectiveReviewMode, nodes, suppressions])
+
+  const adoptBaseCanvas = useCallback((canvas: JsonCanvas) => {
+    baseCanvasRef.current = canvas
+    setBaseCanvas(canvas)
+  }, [])
+
+  const adoptEtag = useCallback((nextEtag: string) => {
+    etagRef.current = nextEtag
+  }, [])
 
   const markDirty = useCallback(() => {
+    revisionRef.current += 1
     setDirty(true)
     setStatus('dirty')
     setNotice('')
   }, [])
 
-  const currentCanvas = useCallback(
-    (nodeList = nodes, edgeList = edges, base = baseCanvas) =>
-      withCanvasDatabaseTarget(
-        withCanvasDistricts(
-          withCanvasReviewMode(
-            withValidationSuppressions(fromFlowCanvas(nodeList, edgeList, base), suppressions),
-            effectiveReviewMode,
-          ),
-          districtsEnabled,
+  const buildCanvas = useCallback((base = baseCanvasRef.current) => {
+    const current = localRef.current
+    return withCanvasDatabaseTarget(
+      withCanvasDistricts(
+        withCanvasReviewMode(
+          withValidationSuppressions(fromFlowCanvas(current.nodes, current.edges, base), current.suppressions),
+          current.reviewMode,
         ),
-        databaseTarget,
+        current.districtsEnabled,
       ),
-    [baseCanvas, databaseTarget, districtsEnabled, edges, effectiveReviewMode, nodes, suppressions],
-  )
+      current.databaseTarget,
+    )
+  }, [])
+
+  const retryScheduled = status === 'offline' && dirty && !saving && conflicts.length === 0
 
   const changeReviewMode = useCallback((mode: ReviewMode) => {
     if (!reviewModesEnabled && mode !== 'design') return
@@ -114,67 +161,35 @@ export function useCanvasDocument({
     markDirty()
   }, [markDirty])
 
-  const save = useCallback(async (canvasOverride?: JsonCanvas, etagOverride?: string) => {
-    const local = canvasOverride ?? currentCanvas()
-    setStatus('saving')
-    setError('')
-    try {
-      const saved = await client.saveCanvas(document.id, etagOverride ?? etag, local)
-      setEtag(saved.etag)
-      setBaseCanvas(saved.canvas)
-      setReviewMode(canvasReviewMode(saved.canvas))
-      setDistrictsEnabled(canvasDistrictsEnabled(saved.canvas))
-      setDatabaseTarget(canvasDatabaseTarget(saved.canvas))
-      setSuppressions(() => readValidationSuppressions(saved.canvas))
+  const applyConflict = useCallback((latest: CanvasDocument) => {
+    const local = buildCanvas()
+    const merged = mergeCanvas(baseCanvasRef.current, local, latest.canvas)
+    const flow = toFlowCanvas(merged.canvas, ontology)
+    setNodes(() => flow.nodes)
+    setEdges(() => flow.edges)
+    resetHistory({ ...flow, databaseTarget: canvasDatabaseTarget(merged.canvas) })
+    adoptBaseCanvas(latest.canvas)
+    adoptEtag(latest.etag)
+    setReviewMode(canvasReviewMode(merged.canvas))
+    setDistrictsEnabled(canvasDistrictsEnabled(merged.canvas))
+    setDatabaseTarget(canvasDatabaseTarget(merged.canvas))
+    setSuppressions(() => readValidationSuppressions(merged.canvas))
+    setPendingLocal(local)
+    if (merged.conflicts.length > 0) {
+      setConflicts(merged.conflicts)
       setDirty(false)
-      setStatus('saved')
-      setSaveFailures(0)
-      setNotice('')
+      setStatus('conflict')
+      setNotice('Another editor changed the same content. Choose a resolution.')
+    } else {
       setConflicts([])
-      setPendingLocal(null)
-      return saved
-    } catch (cause) {
-      if (cause instanceof CanvasConflictError) {
-        const merged = mergeCanvas(baseCanvas, local, cause.latest.canvas)
-        const flow = toFlowCanvas(merged.canvas, ontology)
-        setNodes(() => flow.nodes)
-        setEdges(() => flow.edges)
-        resetHistory({ ...flow, databaseTarget: canvasDatabaseTarget(merged.canvas) })
-        setBaseCanvas(cause.latest.canvas)
-        setEtag(cause.latest.etag)
-        setReviewMode(canvasReviewMode(merged.canvas))
-        setDistrictsEnabled(canvasDistrictsEnabled(merged.canvas))
-        setDatabaseTarget(canvasDatabaseTarget(merged.canvas))
-        setSuppressions(() => readValidationSuppressions(merged.canvas))
-        setPendingLocal(local)
-        if (merged.conflicts.length > 0) {
-          setConflicts(merged.conflicts)
-          setDirty(false)
-          setStatus('conflict')
-          setNotice('Another editor changed the same content. Choose a resolution.')
-        } else {
-          setConflicts([])
-          setDirty(true)
-          setStatus('dirty')
-          setNotice('Merged changes from another editor. Saving again.')
-        }
-        return null
-      }
-      setSaveFailures((count) => count + 1)
-      if (isNetworkFailure(cause)) {
-        setStatus('offline')
-        return null
-      }
-      setError(cause instanceof Error ? cause.message : 'Could not save the canvas.')
-      setStatus('error')
-      return null
+      setDirty(true)
+      setStatus('dirty')
+      setNotice('Merged changes from another editor. Saving again.')
     }
   }, [
-    baseCanvas,
-    client,
-    currentCanvas,
-    document.id,
-    etag,
+    adoptBaseCanvas,
+    adoptEtag,
+    buildCanvas,
     ontology,
     resetHistory,
     setEdges,
@@ -182,23 +197,111 @@ export function useCanvasDocument({
     setSuppressions,
   ])
 
+  const performSave = useCallback(async (
+    canvasOverride?: JsonCanvas,
+    etagOverride?: string,
+  ): Promise<SaveOutcome> => {
+    let canvas = canvasOverride ?? buildCanvas()
+    let requestEtag = etagOverride ?? etagRef.current
+    setSaving(true)
+    setStatus('saving')
+    setError('')
+    try {
+      for (;;) {
+        const revision = revisionRef.current
+        try {
+          const saved = await client.saveCanvas(document.id, requestEtag, canvas)
+          adoptEtag(saved.etag)
+          adoptBaseCanvas(saved.canvas)
+          setSaveFailures(0)
+          if (revisionRef.current === revision) {
+            setReviewMode(canvasReviewMode(saved.canvas))
+            setDistrictsEnabled(canvasDistrictsEnabled(saved.canvas))
+            setDatabaseTarget(canvasDatabaseTarget(saved.canvas))
+            setSuppressions(() => readValidationSuppressions(saved.canvas))
+            setDirty(false)
+            setStatus('saved')
+            setNotice('')
+            setConflicts([])
+            setPendingLocal(null)
+            return { kind: 'saved', document: saved }
+          }
+          setDirty(true)
+          setStatus('dirty')
+          setNotice('')
+          setConflicts([])
+          setPendingLocal(null)
+          canvas = buildCanvas()
+          requestEtag = saved.etag
+        } catch (cause) {
+          if (cause instanceof CanvasConflictError) {
+            applyConflict(cause.latest)
+            return { kind: 'conflict' }
+          }
+          const networkFailure = isNetworkFailure(cause)
+          const reason = networkFailure
+            ? 'Offline. The canvas was not saved.'
+            : cause instanceof Error
+              ? cause.message
+              : 'Could not save the canvas.'
+          setSaveFailures((count) => count + 1)
+          if (networkFailure) {
+            setStatus('offline')
+          } else {
+            setError(reason)
+            setStatus('error')
+          }
+          return { kind: 'failed', reason }
+        }
+      }
+    } finally {
+      setSaving(false)
+    }
+  }, [
+    adoptBaseCanvas,
+    adoptEtag,
+    applyConflict,
+    buildCanvas,
+    client,
+    document.id,
+    setSuppressions,
+  ])
+
+  const runSave = useCallback((canvasOverride?: JsonCanvas, etagOverride?: string) => {
+    const existing = inFlightRef.current
+    if (existing) return existing
+    const promise = performSave(canvasOverride, etagOverride)
+    inFlightRef.current = promise
+    void promise.finally(() => {
+      if (inFlightRef.current === promise) inFlightRef.current = null
+    })
+    return promise
+  }, [performSave])
+
+  const save = useCallback((canvasOverride?: JsonCanvas, etagOverride?: string) => {
+    if (conflicts.length > 0 && !canvasOverride) return Promise.resolve(null)
+    return runSave(canvasOverride, etagOverride).then((outcome) => (
+      outcome.kind === 'saved' ? outcome.document : null
+    ))
+  }, [conflicts.length, runSave])
+
   useEffect(() => {
-    if (!dirty || status === 'saving' || conflicts.length > 0) return
+    if (!dirty || saving || conflicts.length > 0) return
     const timer = window.setTimeout(() => {
       void save()
     }, autosaveDelay(saveFailures))
     return () => window.clearTimeout(timer)
-  }, [baseCanvas, dirty, edges, nodes, save, saveFailures, status, conflicts.length])
+  }, [baseCanvas, dirty, edges, nodes, save, saveFailures, saving, conflicts.length])
 
-  useLeaveGuard(dirty || status === 'saving' || conflicts.length > 0, () => {
-    if (dirty && status !== 'saving' && conflicts.length === 0) void save()
+  useLeaveGuard(dirty || saving || conflicts.length > 0 || pendingLocal !== null, () => {
+    if (!saving && conflicts.length === 0) void save()
   })
 
   async function renameCanvas(nextTitle: string) {
     setRenameBusy(true)
     setError('')
     try {
-      let currentEtag = etag
+      let currentEtag = etagRef.current
       if (dirty) {
         const saved = await save()
         if (!saved) return
@@ -206,8 +309,8 @@ export function useCanvasDocument({
       }
       const renamed = await client.renameCanvas(document.id, nextTitle, currentEtag)
       setTitle(renamed.title)
-      setEtag(renamed.etag)
-      setBaseCanvas(renamed.canvas)
+      adoptEtag(renamed.etag)
+      adoptBaseCanvas(renamed.canvas)
       setRenameOpen(false)
       setNotice('Canvas renamed.')
     } catch (cause) {
@@ -244,8 +347,8 @@ export function useCanvasDocument({
       setNodes(() => flow.nodes)
       setEdges(() => flow.edges)
       resetHistory({ ...flow, databaseTarget: canvasDatabaseTarget(latest.canvas) })
-      setBaseCanvas(latest.canvas)
-      setEtag(latest.etag)
+      adoptBaseCanvas(latest.canvas)
+      adoptEtag(latest.etag)
       setReviewMode(canvasReviewMode(latest.canvas))
       setDistrictsEnabled(canvasDistrictsEnabled(latest.canvas))
       setDatabaseTarget(canvasDatabaseTarget(latest.canvas))
@@ -263,9 +366,8 @@ export function useCanvasDocument({
   }
 
   async function keepMine() {
-    const local = pendingLocal ?? currentCanvas()
-    setConflicts([])
-    await save(local, etag)
+    const local = pendingLocal ?? buildCanvas()
+    await save(local, etagRef.current)
   }
 
   return {
@@ -282,6 +384,7 @@ export function useCanvasDocument({
     changeDatabaseTarget,
     dirty,
     status,
+    retryScheduled,
     error,
     setError,
     notice,

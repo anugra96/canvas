@@ -280,6 +280,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     changeDatabaseTarget,
     dirty,
     status,
+    retryScheduled,
     error,
     setError,
     notice,
@@ -983,6 +984,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             profileLabel={profile.label}
             isSystems={isSystems}
             status={status}
+            retrying={retryScheduled}
             commands={commands}
             display={{
               state: displayState,

@@ -12,6 +12,7 @@ interface EditorChromeProps {
   profileLabel: string
   isSystems: boolean
   status: SaveStatus
+  retrying?: boolean
   commands: CanvasCommand[]
   display?: DisplayControlProps
   notice: string
@@ -26,6 +27,7 @@ export function EditorChrome({
   profileLabel,
   isSystems,
   status,
+  retrying,
   commands,
   display,
   notice,
@@ -55,6 +57,7 @@ export function EditorChrome({
         profileLabel={profileLabel}
         isSystems={isSystems}
         status={status}
+        retrying={retrying}
         commands={commands}
         display={display}
       />

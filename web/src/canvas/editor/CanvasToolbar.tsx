@@ -26,16 +26,17 @@ interface CanvasToolbarProps {
   profileLabel: string
   isSystems: boolean
   status: SaveStatus
+  retrying?: boolean
   commands: CanvasCommand[]
   display?: DisplayControlProps
 }
 
-function statusLabel(status: SaveStatus): string {
+function statusLabel(status: SaveStatus, retrying = false): string {
   if (status === 'saving') return 'Saving…'
   if (status === 'dirty') return 'Unsaved changes'
   if (status === 'conflict') return 'Conflict'
   if (status === 'error') return 'Save failed'
-  if (status === 'offline') return 'Offline, retrying'
+  if (status === 'offline') return retrying ? 'Offline, retrying' : 'Offline: not saved'
   return 'Saved'
 }
 
@@ -48,8 +49,8 @@ const saveIcons: Record<SaveStatus, ComponentType<{ size?: number; className?: s
   offline: CloudOff,
 }
 
-function SaveState({ status }: { status: SaveStatus }) {
-  const label = statusLabel(status)
+function SaveState({ status, retrying }: { status: SaveStatus; retrying?: boolean }) {
+  const label = statusLabel(status, retrying)
   const Icon = saveIcons[status]
   const showText = status === 'saving' || status === 'offline' || status === 'error' || status === 'conflict'
   return (
@@ -115,7 +116,7 @@ function ReviewButton({ command }: { command: CanvasCommand }) {
   )
 }
 
-function DesktopToolbar({ title, profileLabel, isSystems, status, commands, display }: CanvasToolbarProps) {
+function DesktopToolbar({ title, profileLabel, isSystems, status, retrying, commands, display }: CanvasToolbarProps) {
   const back = commandById(commands, 'back')
   const rename = commandById(commands, 'rename')
   const views = commandById(commands, 'views')
@@ -136,7 +137,7 @@ function DesktopToolbar({ title, profileLabel, isSystems, status, commands, disp
         )}
         <EditorTitle title={title} rename={rename} />
         <span className={`profile-badge${isSystems ? ' systems' : ''}`}>{profileLabel}</span>
-        <SaveState status={status} />
+        <SaveState status={status} retrying={retrying} />
       </div>
       <div className="bar-zone bar-center">
         <div className="bar-group bar-group-primary">
@@ -195,7 +196,7 @@ function DesktopToolbar({ title, profileLabel, isSystems, status, commands, disp
   )
 }
 
-function PhoneToolbar({ title, profileLabel, isSystems, status, commands, display }: CanvasToolbarProps) {
+function PhoneToolbar({ title, profileLabel, isSystems, status, retrying, commands, display }: CanvasToolbarProps) {
   const [sheetOpen, setSheetOpen] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
   const back = commandById(commands, 'back')
@@ -218,7 +219,7 @@ function PhoneToolbar({ title, profileLabel, isSystems, status, commands, displa
       )}
       <EditorTitle title={title} rename={rename} />
       <span className={`profile-badge${isSystems ? ' systems' : ''}`}>{profileLabel}</span>
-      <SaveState status={status} />
+      <SaveState status={status} retrying={retrying} />
       <div className="mobile-toolbar-actions">
         {display && <DisplayControl {...display} />}
         {addCommands.length > 0 && (

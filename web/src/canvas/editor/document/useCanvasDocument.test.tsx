@@ -1,0 +1,299 @@
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  DEFAULT_ONTOLOGY,
+  type CanvasDocument,
+  type JsonCanvas,
+} from '@canvas/contract'
+
+import { CanvasConflictError } from '../../../api/errors'
+import { toFlowCanvas, type CanvasFlowEdge, type CanvasFlowNode } from '../../model/adapter'
+import { useCanvasDocument } from './useCanvasDocument'
+
+function documentWith(canvas: JsonCanvas, etag = 'etag-base'): CanvasDocument {
+  return {
+    id: 'canvas-1',
+    title: 'Test canvas',
+    schemaVersion: 4,
+    etag,
+    updatedAt: '2026-11-30T00:00:00.000Z',
+    updatedBy: 'Test',
+    nodeCount: canvas.nodes?.length ?? 0,
+    edgeCount: canvas.edges?.length ?? 0,
+    canvas,
+  }
+}
+
+function emptyProfiled(): JsonCanvas {
+  return { nodes: [], edges: [], app: { profile: 'systems', profileVersion: 5 } }
+}
+
+function node(id: string, text: string): NonNullable<JsonCanvas['nodes']> {
+  return [{ id, type: 'text', x: 0, y: 0, width: 120, height: 60, text }]
+}
+
+function nodesWith(...items: NonNullable<JsonCanvas['nodes']>[]): NonNullable<JsonCanvas['nodes']> {
+  return items.flat()
+}
+
+interface HarnessInput {
+  document: CanvasDocument
+  nodes: CanvasFlowNode[]
+  edges: CanvasFlowEdge[]
+  client: {
+    saveCanvas: (...args: unknown[]) => Promise<CanvasDocument>
+  }
+  onBack: () => void
+}
+
+function createHarness(input: {
+  document: CanvasDocument
+  nodes?: CanvasFlowNode[]
+  edges?: CanvasFlowEdge[]
+  saveCanvas: (...args: unknown[]) => Promise<CanvasDocument>
+}) {
+  const setNodes = vi.fn()
+  const setEdges = vi.fn()
+  const setSuppressions = vi.fn()
+  const resetHistory = vi.fn()
+  const onBack = vi.fn()
+  const base: Omit<HarnessInput, 'nodes' | 'edges'> = {
+    document: input.document,
+    client: { saveCanvas: input.saveCanvas },
+    onBack,
+  }
+  const hookInput = (props: HarnessInput) => ({
+    client: props.client as never,
+    document: props.document,
+    ontology: DEFAULT_ONTOLOGY,
+    nodes: props.nodes,
+    edges: props.edges,
+    suppressions: [],
+    reviewModesEnabled: true,
+    setNodes,
+    setEdges,
+    setSuppressions,
+    resetHistory,
+    onBack: props.onBack,
+  })
+  const rendered = renderHook(
+    (props: HarnessInput) => useCanvasDocument(hookInput(props)),
+    { initialProps: { ...base, nodes: input.nodes ?? [], edges: input.edges ?? [] } },
+  )
+  return { ...rendered, base, hookInput, setNodes, setEdges, setSuppressions, resetHistory, onBack }
+}
+
+describe('useCanvasDocument save revisions', () => {
+  it('saves an edit made during an in-flight save with one more request and the new etag', async () => {
+    let finishFirst: (saved: CanvasDocument) => void = () => undefined
+    const first = new Promise<CanvasDocument>((resolve) => {
+      finishFirst = resolve
+    })
+    const saveCanvas = vi.fn()
+      .mockImplementationOnce(() => first)
+      .mockImplementationOnce(async (_id, _etag, canvas) => documentWith(canvas as JsonCanvas, 'etag-second'))
+    const initial = emptyProfiled()
+    const harness = createHarness({
+      document: documentWith(initial),
+      saveCanvas,
+    })
+
+    let inFlight: Promise<CanvasDocument | null> | null = null
+    act(() => {
+      inFlight = harness.result.current.save()
+    })
+    expect(saveCanvas).toHaveBeenCalledTimes(1)
+
+    const edited = toFlowCanvas({ ...initial, nodes: node('a', 'typed while saving') }, DEFAULT_ONTOLOGY)
+    harness.rerender({ ...harness.base, nodes: edited.nodes, edges: edited.edges })
+    act(() => harness.result.current.markDirty())
+
+    await act(async () => {
+      finishFirst(documentWith(initial, 'etag-first'))
+      await inFlight
+    })
+
+    expect(saveCanvas).toHaveBeenCalledTimes(2)
+    const secondCall = saveCanvas.mock.calls[1]!
+    const secondEtag = secondCall[1]
+    const secondCanvas = secondCall[2] as JsonCanvas
+    expect(secondEtag).toBe('etag-first')
+    expect(secondCanvas.nodes?.map((item) => item.type === 'text' ? item.text : '')).toEqual(['typed while saving'])
+    expect(harness.result.current.dirty).toBe(false)
+    expect(harness.result.current.status).toBe('saved')
+  })
+
+  it('keeps a canvas flag changed during the flight and sends it on the next save', async () => {
+    let finishFirst: (saved: CanvasDocument) => void = () => undefined
+    const first = new Promise<CanvasDocument>((resolve) => {
+      finishFirst = resolve
+    })
+    const saveCanvas = vi.fn()
+      .mockImplementationOnce(() => first)
+      .mockImplementationOnce(async (_id, _etag, canvas) => documentWith(canvas as JsonCanvas, 'etag-second'))
+    const initial = emptyProfiled()
+    const harness = createHarness({
+      document: documentWith(initial),
+      saveCanvas,
+    })
+
+    let inFlight: Promise<CanvasDocument | null> | null = null
+    act(() => {
+      inFlight = harness.result.current.save()
+    })
+    act(() => harness.result.current.changeReviewMode('publish'))
+
+    await act(async () => {
+      finishFirst(documentWith(initial, 'etag-first'))
+      await inFlight
+    })
+
+    expect(saveCanvas).toHaveBeenCalledTimes(2)
+    const secondCanvas = saveCanvas.mock.calls[1]![2] as JsonCanvas
+    expect(secondCanvas.app?.reviewMode).toBe('publish')
+    expect(harness.result.current.reviewMode).toBe('publish')
+    expect(harness.result.current.dirty).toBe(false)
+  })
+
+  it('does not start a parallel request for a save requested during the flight', async () => {
+    let finishFirst: (saved: CanvasDocument) => void = () => undefined
+    const first = new Promise<CanvasDocument>((resolve) => {
+      finishFirst = resolve
+    })
+    const saveCanvas = vi.fn()
+      .mockImplementationOnce(() => first)
+      .mockResolvedValue(documentWith(emptyProfiled(), 'etag-unexpected'))
+    const harness = createHarness({
+      document: documentWith(emptyProfiled()),
+      saveCanvas,
+    })
+
+    let firstSave: Promise<CanvasDocument | null> | null = null
+    let secondSave: Promise<CanvasDocument | null> | null = null
+    act(() => {
+      firstSave = harness.result.current.save()
+      secondSave = harness.result.current.save()
+    })
+    expect(saveCanvas).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      finishFirst(documentWith(emptyProfiled(), 'etag-first'))
+      await Promise.all([firstSave, secondSave])
+    })
+
+    expect(saveCanvas).toHaveBeenCalledTimes(1)
+    expect(harness.result.current.dirty).toBe(false)
+    expect(harness.result.current.status).toBe('saved')
+  })
+
+  it('reports an offline retry only while a retry is scheduled for dirty work', async () => {
+    const saveCanvas = vi.fn(async () => {
+      throw new TypeError('fetch failed')
+    })
+    const harness = createHarness({
+      document: documentWith(emptyProfiled()),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.markDirty())
+    await act(async () => {
+      await harness.result.current.save()
+    })
+
+    expect(harness.result.current.status).toBe('offline')
+    expect(harness.result.current.dirty).toBe(true)
+    expect(harness.result.current.retryScheduled).toBe(true)
+  })
+
+  it('merges the current local canvas when a save conflicts after an edit during the flight', async () => {
+    let failFirst: (error: Error) => void = () => undefined
+    const first = new Promise<CanvasDocument>((_resolve, reject) => {
+      failFirst = reject
+    })
+    const saveCanvas = vi.fn(() => first)
+    const initial = { ...emptyProfiled(), nodes: node('a', 'base') }
+    const harness = createHarness({
+      document: documentWith(initial),
+      nodes: toFlowCanvas(initial, DEFAULT_ONTOLOGY).nodes,
+      edges: toFlowCanvas(initial, DEFAULT_ONTOLOGY).edges,
+      saveCanvas,
+    })
+
+    let inFlight: Promise<CanvasDocument | null> | null = null
+    act(() => {
+      inFlight = harness.result.current.save()
+    })
+
+    const edited = {
+      ...initial,
+      nodes: nodesWith(initial.nodes ?? [], node('b', 'typed while saving')),
+    }
+    const flow = toFlowCanvas(edited, DEFAULT_ONTOLOGY)
+    harness.rerender({ ...harness.base, nodes: flow.nodes, edges: flow.edges })
+    act(() => harness.result.current.markDirty())
+
+    const remote = documentWith({ ...initial, nodes: nodesWith(initial.nodes ?? [], node('c', 'remote')) }, 'etag-remote')
+    await act(async () => {
+      failFirst(new CanvasConflictError(remote))
+      await inFlight
+    })
+
+    const merged = harness.setNodes.mock.calls[0]![0](flow.nodes) as CanvasFlowNode[]
+    expect(merged.map((item) => item.id).sort()).toEqual(['a', 'b', 'c'])
+    expect(harness.result.current.baseCanvas.nodes?.map((item) => item.id).sort()).toEqual(['a', 'c'])
+  })
+})
+
+describe('useCanvasDocument Keep mine recovery', () => {
+  it('keeps the conflict guard after a failed Keep mine and commits the local version on retry', async () => {
+    const baseCanvas = { ...emptyProfiled(), nodes: node('a', 'base') }
+    const local = { ...emptyProfiled(), nodes: node('a', 'local') }
+    const remote = documentWith({ ...emptyProfiled(), nodes: node('a', 'remote') }, 'etag-remote')
+    const localFlow = toFlowCanvas(local, DEFAULT_ONTOLOGY)
+    let calls = 0
+    const saveCanvas = vi.fn(async (_id, _etag, canvas) => {
+      calls += 1
+      if (calls === 1) throw new CanvasConflictError(remote)
+      if (calls === 2) throw new TypeError('fetch failed')
+      return documentWith(canvas as JsonCanvas, 'etag-kept')
+    })
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      nodes: localFlow.nodes,
+      edges: localFlow.edges,
+      saveCanvas,
+    })
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.conflicts).toHaveLength(1)
+    expect(harness.result.current.dirty).toBe(false)
+
+    await act(async () => {
+      await harness.result.current.keepMine()
+    })
+
+    expect(saveCanvas).toHaveBeenCalledTimes(2)
+    expect(harness.result.current.conflicts).toHaveLength(1)
+    expect(harness.result.current.status).toBe('offline')
+    expect(harness.result.current.retryScheduled).toBe(false)
+
+    await act(async () => {
+      await harness.result.current.keepMine()
+    })
+
+    expect(saveCanvas).toHaveBeenCalledTimes(3)
+    const retriedCall = saveCanvas.mock.calls[2]!
+    const retriedCanvas = retriedCall[2] as JsonCanvas
+    const retriedNode = retriedCanvas.nodes?.[0]
+    expect(retriedNode?.type === 'text' ? retriedNode.text : '').toBe('local')
+    expect(retriedCall[1]).toBe('etag-remote')
+    expect(harness.result.current.conflicts).toEqual([])
+    expect(harness.result.current.status).toBe('saved')
+    expect(harness.result.current.retryScheduled).toBe(false)
+    expect(harness.result.current.dirty).toBe(false)
+  })
+})
