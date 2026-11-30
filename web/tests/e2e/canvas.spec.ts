@@ -191,6 +191,13 @@ test('keeps an edit when leaving cannot save, then saves it on Try again', async
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('.text-node')).toContainText('Keep this edit')
 
+  // The browser's own Back button is guarded the same way and keeps the canvas URL.
+  await page.goBack()
+  await expect(dialog).toBeVisible()
+  await expect(page).toHaveURL(/\/canvas\//)
+  await dialog.getByRole('button', { name: 'Stay' }).click()
+  await expect(page.locator('.text-node')).toContainText('Keep this edit')
+
   await page.getByRole('button', { name: 'All canvases' }).click()
   await expect(dialog).toBeVisible()
   await page.unroute(saveRoute)

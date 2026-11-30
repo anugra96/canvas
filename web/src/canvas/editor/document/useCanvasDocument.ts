@@ -19,6 +19,7 @@ import {
 import type { CanvasClient } from '../../../api/client'
 import { CanvasConflictError } from '../../../api/errors'
 import { fromFlowCanvas, toFlowCanvas, type CanvasFlowEdge, type CanvasFlowNode } from '../../model/adapter'
+import { setNavigationGuard } from '../../../navigation'
 import { autosaveDelay, isNetworkFailure, useLeaveGuard } from '../saveSafety'
 import type { SaveStatus } from '../CanvasToolbar'
 import { readValidationSuppressions, withValidationSuppressions, type ValidationSuppression } from '../validationSuppressions'
@@ -335,6 +336,21 @@ export function useCanvasDocument({
     }
     setLeavePrompt(outcome.reason)
   }, [conflicts.length, hasUnsavedWork, pendingLocal, runSave])
+
+  // The browser's Back/Forward goes through the same leave flow as the All canvases button.
+  const guardStateRef = useRef({ hasUnsavedWork, requestLeave })
+  useEffect(() => {
+    guardStateRef.current = { hasUnsavedWork, requestLeave }
+  }, [hasUnsavedWork, requestLeave])
+  useEffect(() => {
+    setNavigationGuard((proceed) => {
+      const { hasUnsavedWork: unsaved, requestLeave: leaveWith } = guardStateRef.current
+      if (!unsaved) return false
+      void leaveWith(proceed)
+      return true
+    })
+    return () => setNavigationGuard(null)
+  }, [])
 
   const retryLeave = useCallback(async () => {
     const action = leaveActionRef.current

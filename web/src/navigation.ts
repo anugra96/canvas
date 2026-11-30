@@ -36,6 +36,19 @@ function trailFromLocation(): CanvasTrailEntry[] {
   return id ? [{ id, label: '' }] : []
 }
 
+/**
+ * Asked before the browser's Back/Forward leaves the open canvas. It returns true when it takes over:
+ * the canvas URL is put back, and the guard calls `proceed` once leaving is allowed (saved, or the
+ * user chose to leave without saving). It returns false when there is nothing to protect.
+ */
+export type NavigationGuard = (proceed: () => void) => boolean
+
+let navigationGuard: NavigationGuard | null = null
+
+export function setNavigationGuard(guard: NavigationGuard | null): void {
+  navigationGuard = guard
+}
+
 /** The open-canvas trail, mirrored to the URL so reload, links, and Back/Forward work. */
 export function useCanvasTrail() {
   const [trail, setTrailState] = useState(trailFromLocation)
@@ -44,8 +57,22 @@ export function useCanvasTrail() {
   useEffect(() => {
     window.history.replaceState({ trail: trailRef.current }, '', pathForTrail(trailRef.current))
     const onPopState = () => {
-      trailRef.current = trailFromLocation()
-      setTrailState(trailRef.current)
+      const next = trailFromLocation()
+      const previous = trailRef.current
+      const go = () => {
+        trailRef.current = next
+        setTrailState(next)
+      }
+      const proceed = () => {
+        window.history.pushState({ trail: next }, '', pathForTrail(next))
+        go()
+      }
+      if (navigationGuard?.(proceed)) {
+        // Unsaved work: stay on the canvas URL until the editor lets the user leave.
+        window.history.pushState({ trail: previous }, '', pathForTrail(previous))
+        return
+      }
+      go()
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
