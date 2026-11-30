@@ -613,3 +613,26 @@ test('previews sample rows and validates pasted test rows in the table editor', 
   await expect(afterRename.getByLabel('Sample row 1 id', { exact: true })).not.toHaveValue('widget')
   await afterRename.getByRole('button', { name: 'Done', exact: true }).click()
 })
+
+test('opens Review from the Database toolbar and hides sections that do not apply', async ({ page }) => {
+  await createDatabaseCanvas(page, 'Database review entry')
+  await addTable(page, 'customers')
+  await choosePostgresTarget(page)
+
+  const reviewButton = page.getByRole('button', { name: 'Review, no warnings', exact: true })
+  await expect(reviewButton).toBeVisible()
+  await reviewButton.click()
+  const review = page.getByRole('complementary', { name: 'Review' })
+  await expect(review).toBeVisible()
+  await expect(review.getByRole('button', { name: 'Ownership checks', exact: true })).toHaveCount(0)
+  await expect(review.getByRole('region', { name: 'View readiness' })).toHaveCount(0)
+  await review.getByRole('button', { name: 'Close review' }).click()
+
+  await chooseTarget(page, 'sqlite')
+  const sqliteReviewButton = page.getByRole('button', { name: /^Review, \d+ warnings?$/ })
+  await expect(sqliteReviewButton).toBeVisible()
+  await sqliteReviewButton.click()
+  await expect(review.getByRole('button', { name: /SQLite/ }).first()).toBeVisible()
+  await expect(review.getByRole('button', { name: 'Ownership checks', exact: true })).toHaveCount(0)
+  await review.getByRole('button', { name: 'Close review' }).click()
+})

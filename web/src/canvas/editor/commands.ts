@@ -93,6 +93,10 @@ interface CanvasCommandInput {
   onDismiss: () => void
 }
 
+function profileHasReview(profileId: string): boolean {
+  return profileId === 'systems' || profileId === 'api' || profileId === 'database'
+}
+
 function reviewCommand(input: CanvasCommandInput): CanvasCommand {
   if (input.issueCount === 0) {
     return {
@@ -100,7 +104,7 @@ function reviewCommand(input: CanvasCommandInput): CanvasCommand {
       label: 'Valid',
       icon: ShieldCheck,
       surface: 'bar',
-      available: input.isSystems && input.profileId !== 'database',
+      available: profileHasReview(input.profileId),
       tone: 'valid',
       run: input.onReview,
     }
@@ -110,7 +114,7 @@ function reviewCommand(input: CanvasCommandInput): CanvasCommand {
     label: `Review ${input.issueCount}`,
     icon: AlertTriangle,
     surface: 'bar',
-    available: input.isSystems && input.profileId !== 'database',
+    available: profileHasReview(input.profileId),
     tone: input.errorCount > 0 ? 'error' : 'warning',
     run: input.onReview,
   }

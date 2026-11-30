@@ -48,7 +48,9 @@ export function useProfileValidation({
       withCanvasDistricts(fromFlowCanvas(nodes, edges, baseCanvas), districtsEnabled),
       databaseTarget,
     )
-    const readiness = isApi ? [] : levelReadiness(canvas.nodes ?? [], canvas.edges ?? [])
+    const readiness = isApi || profile.id === 'database'
+      ? []
+      : levelReadiness(canvas.nodes ?? [], canvas.edges ?? [])
     return {
       issues: [
         ...validateProfileCanvas(canvas, profile, ontology),
