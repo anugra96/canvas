@@ -410,6 +410,23 @@ function migrateDatabaseTargets(canvas: JsonCanvas): JsonCanvas {
   }
 }
 
+export function migrateCanvasForImport(canvas: JsonCanvas): JsonCanvas {
+  let current = canvas
+  const profile = current.app?.profile
+  const profileVersion = current.app?.profileVersion
+
+  if (profile === 'systems' && (profileVersion == null || profileVersion < 4)) {
+    current = migrateSystemsCanvas(current)
+  }
+  if (current.app?.profile !== 'systems' || (current.app?.profileVersion ?? 0) < 5) {
+    current = migrateOntologyCanvas(current)
+  }
+  if (current.app?.profile === 'database' && current.app.profileVersion === 1) {
+    current = migrateDatabaseTargets(current)
+  }
+  return current
+}
+
 export const canvasDocumentMigrations: Record<number, CanvasDocumentMigration> = {
   0: (document) => ({ ...document, schemaVersion: 1 }),
   1: (document) => ({

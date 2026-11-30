@@ -1,4 +1,4 @@
-import { migrateOntologyCanvas } from './migrations'
+import { migrateCanvasForImport } from './migrations'
 import type { JsonCanvas } from './jsonCanvas'
 
 export function normalizeImportedCanvas(value: unknown): unknown {
@@ -31,5 +31,5 @@ export function normalizeImportedCanvas(value: unknown): unknown {
     return next
   })
 
-  return migrateOntologyCanvas({ ...canvas, nodes } as JsonCanvas)
+  return migrateCanvasForImport({ ...canvas, nodes } as JsonCanvas)
 }
