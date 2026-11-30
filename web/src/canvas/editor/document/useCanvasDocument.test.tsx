@@ -246,6 +246,61 @@ describe('useCanvasDocument save revisions', () => {
   })
 })
 
+describe('useCanvasDocument app settings conflicts', () => {
+  it('keeps settings changed on different sides after a conflict', async () => {
+    const baseCanvas = emptyProfiled()
+    const remote = documentWith({
+      ...emptyProfiled(),
+      app: { profile: 'systems', profileVersion: 5, districts: false },
+    }, 'etag-remote')
+    const saveCanvas = vi.fn(async () => {
+      throw new CanvasConflictError(remote)
+    })
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.changeReviewMode('publish'))
+    await act(async () => {
+      await harness.result.current.save()
+    })
+
+    expect(harness.result.current.conflicts).toEqual([])
+    expect(harness.result.current.reviewMode).toBe('publish')
+    expect(harness.result.current.districtsEnabled).toBe(false)
+  })
+
+  it('reports a conflict when both sides changed the database target differently', async () => {
+    const baseCanvas: JsonCanvas = {
+      nodes: [],
+      edges: [],
+      app: { profile: 'database', profileVersion: 2, target: 'postgres' },
+    }
+    const remote = documentWith({
+      ...baseCanvas,
+      app: { profile: 'database', profileVersion: 2, target: 'dynamodb' },
+    }, 'etag-remote')
+    const saveCanvas = vi.fn(async () => {
+      throw new CanvasConflictError(remote)
+    })
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.changeDatabaseTarget('sqlite'))
+    await act(async () => {
+      await harness.result.current.save()
+    })
+
+    expect(harness.result.current.conflicts).toEqual([
+      expect.objectContaining({ kind: 'setting', id: 'target' }),
+    ])
+    expect(harness.result.current.databaseTarget).toBe('dynamodb')
+  })
+})
+
 describe('useCanvasDocument Keep mine recovery', () => {
   it('keeps the conflict guard after a failed Keep mine and commits the local version on retry', async () => {
     const baseCanvas = { ...emptyProfiled(), nodes: node('a', 'base') }

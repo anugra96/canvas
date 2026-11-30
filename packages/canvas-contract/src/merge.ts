@@ -1,6 +1,6 @@
 import type { CanvasEdge, CanvasNode, JsonCanvas } from './jsonCanvas'
 
-export type MergeEntityKind = 'node' | 'edge'
+export type MergeEntityKind = 'node' | 'edge' | 'setting'
 
 export interface MergeConflict {
   kind: MergeEntityKind
@@ -188,10 +188,113 @@ function pruneDanglingEdges(nodes: CanvasNode[], edges: CanvasEdge[]): CanvasEdg
   return edges.filter((edge) => nodeIds.has(edge.fromNode) && nodeIds.has(edge.toNode))
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {}
+}
+
+function setMergedValue(result: Record<string, unknown>, key: string, value: unknown): void {
+  if (value === undefined) delete result[key]
+  else result[key] = value
+}
+
+function suppressionFingerprint(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const fingerprint = (value as Record<string, unknown>).fingerprint
+  return typeof fingerprint === 'string' ? fingerprint : undefined
+}
+
+function mergeSuppressions(
+  baseValue: unknown,
+  localValue: unknown,
+  remoteValue: unknown,
+): { value: unknown[]; conflict: boolean } {
+  const base = new Map<string, unknown>()
+  const local = new Map<string, unknown>()
+  const remote = new Map<string, unknown>()
+  const order: string[] = []
+  const addTo = (target: Map<string, unknown>, value: unknown) => {
+    if (!Array.isArray(value)) return
+    for (const item of value) {
+      const fingerprint = suppressionFingerprint(item)
+      if (!fingerprint) continue
+      target.set(fingerprint, item)
+      if (!order.includes(fingerprint)) order.push(fingerprint)
+    }
+  }
+  addTo(base, baseValue)
+  addTo(local, localValue)
+  addTo(remote, remoteValue)
+
+  const result: unknown[] = []
+  let conflict = false
+  for (const fingerprint of order) {
+    const baseItem = base.get(fingerprint)
+    const localItem = local.get(fingerprint)
+    const remoteItem = remote.get(fingerprint)
+    const localChanged = !deepEqual(localItem, baseItem)
+    const remoteChanged = !deepEqual(remoteItem, baseItem)
+    let item = remoteItem
+    if (localChanged && !remoteChanged) {
+      item = localItem
+    } else if (localChanged && remoteChanged && !deepEqual(localItem, remoteItem)) {
+      conflict = true
+    }
+    if (item !== undefined) result.push(item)
+  }
+  return { value: result, conflict }
+}
+
+function mergeApp(
+  base: JsonCanvas['app'],
+  local: JsonCanvas['app'],
+  remote: JsonCanvas['app'],
+  conflicts: MergeConflict[],
+): JsonCanvas['app'] | undefined {
+  if (!base && !local && !remote) return undefined
+  const baseApp = asRecord(base)
+  const localApp = asRecord(local)
+  const remoteApp = asRecord(remote)
+  const result: Record<string, unknown> = { ...remoteApp }
+  const keys = new Set([
+    ...Object.keys(baseApp),
+    ...Object.keys(localApp),
+    ...Object.keys(remoteApp),
+  ])
+
+  for (const key of keys) {
+    if (key === 'validationSuppressions') {
+      const merged = mergeSuppressions(baseApp[key], localApp[key], remoteApp[key])
+      setMergedValue(result, key, merged.value.length > 0 ? merged.value : undefined)
+      if (merged.conflict) {
+        conflicts.push({ kind: 'setting', id: key, reason: 'both-changed' })
+      }
+      continue
+    }
+
+    const baseValue = baseApp[key]
+    const localValue = localApp[key]
+    const remoteValue = remoteApp[key]
+    const localChanged = !deepEqual(localValue, baseValue)
+    const remoteChanged = !deepEqual(remoteValue, baseValue)
+    if (localChanged && !remoteChanged) {
+      setMergedValue(result, key, localValue)
+    } else if (!localChanged && remoteChanged) {
+      setMergedValue(result, key, remoteValue)
+    } else if (localChanged && remoteChanged && !deepEqual(localValue, remoteValue)) {
+      conflicts.push({ kind: 'setting', id: key, reason: 'both-changed' })
+    }
+  }
+
+  return Object.keys(result).length > 0 ? result as JsonCanvas['app'] : undefined
+}
+
 function mergeTopLevel(
   base: JsonCanvas,
   local: JsonCanvas,
   remote: JsonCanvas,
+  conflicts: MergeConflict[],
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { ...remote }
   const keys = new Set([
@@ -201,6 +304,11 @@ function mergeTopLevel(
   ])
   for (const key of keys) {
     if (key === 'nodes' || key === 'edges') continue
+    if (key === 'app') {
+      const app = mergeApp(base.app, local.app, remote.app, conflicts)
+      setMergedValue(result, key, app)
+      continue
+    }
     const baseValue = base[key]
     const localValue = local[key]
     const remoteValue = remote[key]
@@ -231,7 +339,7 @@ export function mergeCanvas(
 
   return {
     canvas: {
-      ...mergeTopLevel(base, local, remote),
+      ...mergeTopLevel(base, local, remote, conflicts),
       nodes,
       edges,
     } as JsonCanvas,

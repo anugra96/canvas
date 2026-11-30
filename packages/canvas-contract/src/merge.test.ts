@@ -162,3 +162,121 @@ describe('mergeCanvas', () => {
     expect(result.canvas.edges).toEqual([])
   })
 })
+
+function suppression(fingerprint: string, reason = 'False positive'): { fingerprint: string; code: string; targetId: string; reason: string; createdAt: string } {
+  return {
+    fingerprint,
+    code: 'untyped_text',
+    targetId: 'node:a',
+    reason,
+    createdAt: '2026-11-30T00:00:00.000Z',
+  }
+}
+
+function withApp(app: Record<string, unknown>): JsonCanvas {
+  return { nodes: [], edges: [], app: app as unknown as JsonCanvas['app'] }
+}
+
+describe('mergeCanvas app settings', () => {
+  it('keeps a local review mode when the remote save changed only districts', () => {
+    const base = withApp({ profile: 'systems', profileVersion: 5 })
+    const local = withApp({ profile: 'systems', profileVersion: 5, reviewMode: 'publish' })
+    const remote = withApp({ profile: 'systems', profileVersion: 5, districts: false })
+
+    const result = mergeCanvas(base, local, remote)
+
+    expect(result.conflicts).toEqual([])
+    expect(result.canvas.app?.reviewMode).toBe('publish')
+    expect(result.canvas.app?.districts).toBe(false)
+  })
+
+  it('reports a setting conflict when both sides change the same app key differently', () => {
+    const base = withApp({ profile: 'database', profileVersion: 2, target: 'postgres' })
+    const local = withApp({ profile: 'database', profileVersion: 2, target: 'sqlite' })
+    const remote = withApp({ profile: 'database', profileVersion: 2, target: 'dynamodb' })
+
+    const result = mergeCanvas(base, local, remote)
+
+    expect(result.conflicts).toEqual([
+      expect.objectContaining({ kind: 'setting', id: 'target', reason: 'both-changed' }),
+    ])
+    expect(result.canvas.app?.target).toBe('dynamodb')
+  })
+
+  it('accepts the same app key change on both sides without a conflict', () => {
+    const base = withApp({ profile: 'systems', profileVersion: 5 })
+    const local = withApp({ profile: 'systems', profileVersion: 5, reviewMode: 'publish' })
+    const remote = withApp({ profile: 'systems', profileVersion: 5, reviewMode: 'publish' })
+
+    const result = mergeCanvas(base, local, remote)
+
+    expect(result.conflicts).toEqual([])
+    expect(result.canvas.app?.reviewMode).toBe('publish')
+  })
+
+  it('keeps ignored warnings added on both sides', () => {
+    const base = withApp({ profile: 'systems', profileVersion: 5, validationSuppressions: [] })
+    const local = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [suppression('local')],
+    })
+    const remote = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [suppression('remote')],
+    })
+
+    const result = mergeCanvas(base, local, remote)
+
+    expect(result.conflicts).toEqual([])
+    expect((result.canvas.app as unknown as { validationSuppressions: Array<{ fingerprint: string }> })
+      .validationSuppressions.map((item) => item.fingerprint).sort()).toEqual(['local', 'remote'])
+  })
+
+  it('lets a removal on one side win when the other side left that warning unchanged', () => {
+    const kept = suppression('kept')
+    const removed = suppression('removed')
+    const base = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [kept, removed],
+    })
+    const local = withApp({ profile: 'systems', profileVersion: 5, validationSuppressions: [kept] })
+    const remote = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [kept, removed],
+    })
+
+    const result = mergeCanvas(base, local, remote)
+
+    expect(result.conflicts).toEqual([])
+    expect((result.canvas.app as unknown as { validationSuppressions: Array<{ fingerprint: string }> })
+      .validationSuppressions.map((item) => item.fingerprint)).toEqual(['kept'])
+  })
+
+  it('reports a conflict when both sides change the same ignored warning differently', () => {
+    const base = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [suppression('warning', 'False positive')],
+    })
+    const local = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [suppression('warning', 'Deferred review')],
+    })
+    const remote = withApp({
+      profile: 'systems',
+      profileVersion: 5,
+      validationSuppressions: [suppression('warning', 'Accepted legacy item')],
+    })
+
+    const result = mergeCanvas(base, local, remote)
+
+    expect(result.conflicts).toEqual([
+      expect.objectContaining({ kind: 'setting', id: 'validationSuppressions' }),
+    ])
+  })
+})

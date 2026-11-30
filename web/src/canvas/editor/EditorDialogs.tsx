@@ -13,6 +13,18 @@ import { nodeDimensions, type CanvasFlowEdge, type CanvasFlowNode } from '../mod
 import type { CanvasCommand } from './commands'
 import type { LevelNumber, Ontology } from '@canvas/contract'
 
+const SETTING_CONFLICT_LABELS: Record<string, string> = {
+  reviewMode: 'Review mode',
+  districts: 'Ownership checks',
+  target: 'Database target',
+  validationSuppressions: 'Ignored warnings',
+}
+
+function conflictLabel(conflict: MergeConflict): string {
+  if (conflict.kind !== 'setting') return conflict.id
+  return SETTING_CONFLICT_LABELS[conflict.id] ?? conflict.id
+}
+
 interface EditorDialogsProps {
   documentId: string
   title: string
@@ -85,7 +97,12 @@ export function EditorDialogs({
           <div>
             <strong>Merge conflict</strong>
             <span>
-              {conflicts.length} item{conflicts.length === 1 ? '' : 's'} changed in both places.
+              {conflicts.length} item{conflicts.length === 1 ? '' : 's'} changed in both places
+              {conflicts.some((conflict) => conflict.kind === 'setting')
+                ? `: ${[...new Set(conflicts
+                  .filter((conflict) => conflict.kind === 'setting')
+                  .map(conflictLabel))].join(', ')}`
+                : ''}.
             </span>
           </div>
           <button className="button" onClick={onReloadLatest}>Reload latest</button>
