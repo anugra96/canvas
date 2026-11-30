@@ -68,16 +68,18 @@ function withEtag(c: Context, document: CanvasDocument, status: 200 | 201 = 200)
 export function createApp(store: CanvasStore, options: CanvasAppOptions): Hono {
   const app = new Hono()
 
-  app.use(
-    '*',
-    cors({
-      origin: options.corsOrigin ?? '*',
-      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Authorization', 'Content-Type', 'If-Match'],
-      exposeHeaders: ['ETag'],
-      maxAge: 600,
-    }),
-  )
+  if (options.corsOrigin) {
+    app.use(
+      '*',
+      cors({
+        origin: options.corsOrigin,
+        allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowHeaders: ['Authorization', 'Content-Type', 'If-Match'],
+        exposeHeaders: ['ETag'],
+        maxAge: 600,
+      }),
+    )
+  }
 
   app.get('/health', (c) => c.json({ status: 'ok' }))
 
@@ -158,6 +160,7 @@ export function createApp(store: CanvasStore, options: CanvasAppOptions): Hono {
     return withEtag(c, document)
   })
 
+  // Review is advisory: profile-invalid canvases save; the editor's publish/export gate enforces Review.
   app.put('/v1/canvases/:id', async (c) => {
     const principal = requireCanvasPrincipal(c, options.authMode)
     const ifMatch = ifMatchValue(c.req.header('if-match'))

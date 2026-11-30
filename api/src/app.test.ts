@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CanvasDocument, JsonCanvas } from '@canvas/contract'
+import {
+  DEFAULT_ONTOLOGY,
+  SYSTEMS_PROFILE,
+  validateProfileCanvas,
+  type CanvasDocument,
+  type JsonCanvas,
+} from '@canvas/contract'
 
 import { createApp } from './app'
 import { LOCAL_DEV_TOKEN } from './auth'
@@ -285,6 +291,80 @@ describe('canvas API', () => {
     expect(read.status).toBe(404)
     const list = await app.request('/v1/canvases', { headers: authHeaders })
     expect((await list.json() as { canvases: unknown[] }).canvases).toHaveLength(0)
+  })
+
+  it('accepts a canvas with a known Review issue because Review is advisory', async () => {
+    const app = createApp(new MemoryCanvasStore(), { authMode: 'local' })
+    const createdResponse = await app.request('/v1/canvases', {
+      method: 'POST',
+      headers: { ...authHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Design in progress', profile: 'systems' }),
+    })
+    expect(createdResponse.status).toBe(201)
+    const created = await createdResponse.json() as CanvasDocument
+    const canvas: JsonCanvas = {
+      nodes: [{
+        id: 'free-text',
+        type: 'text',
+        x: 0,
+        y: 0,
+        width: 320,
+        height: 180,
+        text: 'A card that is not finished yet',
+      }],
+      edges: [],
+      app: { profile: 'systems', profileVersion: 5, scope: 'container' },
+    }
+    expect(validateProfileCanvas(canvas, SYSTEMS_PROFILE, DEFAULT_ONTOLOGY)
+      .map((issue) => issue.code)).toContain('untyped_text')
+
+    // Review is advisory: the API saves work in progress; only the editor's publish/export gate blocks it.
+    const saved = await app.request(`/v1/canvases/${created.id}`, {
+      method: 'PUT',
+      headers: {
+        ...authHeaders,
+        'content-type': 'application/json',
+        'if-match': `"${created.etag}"`,
+      },
+      body: JSON.stringify({ canvas }),
+    })
+
+    expect(saved.status).toBe(200)
+    expect((await saved.json() as CanvasDocument).canvas).toEqual(canvas)
+  })
+
+  it('sends no CORS headers by default', async () => {
+    const app = createApp(new MemoryCanvasStore(), { authMode: 'local' })
+    const response = await app.request('/v1/canvases', {
+      headers: { ...authHeaders, origin: 'https://foreign.example' },
+    })
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('access-control-allow-origin')).toBeNull()
+  })
+
+  it('allows only the configured CORS origin and keeps ETag and If-Match', async () => {
+    const app = createApp(new MemoryCanvasStore(), {
+      authMode: 'local',
+      corsOrigin: 'https://editor.example',
+    })
+    const response = await app.request('/v1/canvases', {
+      headers: { ...authHeaders, origin: 'https://editor.example' },
+    })
+
+    expect(response.headers.get('access-control-allow-origin')).toBe('https://editor.example')
+    expect(response.headers.get('access-control-expose-headers')).toContain('ETag')
+
+    const preflight = await app.request('/v1/canvases/canvas-1', {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'https://editor.example',
+        'access-control-request-method': 'PUT',
+        'access-control-request-headers': 'If-Match',
+      },
+    })
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('https://editor.example')
+    expect(preflight.headers.get('access-control-allow-headers')).toContain('If-Match')
   })
 
 })
