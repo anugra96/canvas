@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs'
 
 import { expect, test, type Download } from '@playwright/test'
-import { addCanvasItem, runCanvasCommand, createCanvas } from './helpers'
+import { addCanvasItem, openExport, createCanvas } from './helpers'
+
+async function openScreenshotFromExport(page: Parameters<typeof openExport>[0]) {
+  const dialog = await openExport(page)
+  await dialog.getByRole('button', { name: 'Download Image (PNG)', exact: true }).click()
+}
 
 async function pngSize(download: Download): Promise<{ width: number; height: number; bytes: number }> {
   const path = await download.path()
@@ -22,7 +27,7 @@ test('exports full-canvas and selected-area PNG screenshots', async ({ page }) =
   await addCanvasItem(page, 'Text card')
   await page.locator('.node-text').waitFor()
 
-  await runCanvasCommand(page, 'Screenshot')
+  await openScreenshotFromExport(page)
   await expect(page.getByRole('dialog', { name: 'Screenshot canvas' })).toBeVisible()
   const fullDownloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Full canvas' }).click()
@@ -35,7 +40,7 @@ test('exports full-canvas and selected-area PNG screenshots', async ({ page }) =
 
   const flow = await page.locator('.canvas-flow').boundingBox()
   if (!flow) throw new Error('Missing canvas geometry')
-  await runCanvasCommand(page, 'Screenshot')
+  await openScreenshotFromExport(page)
   await page.getByRole('button', { name: 'Select area' }).click()
   await expect(page.locator('.screenshot-selection-layer')).toBeVisible()
   const selectionDownloadPromise = page.waitForEvent('download')
@@ -58,7 +63,7 @@ test('fails a stuck full-canvas capture after 20 seconds and closes on Escape', 
   await addCanvasItem(page, 'Text card')
   await page.locator('.node-text').waitFor()
 
-  await runCanvasCommand(page, 'Screenshot')
+  await openScreenshotFromExport(page)
   const dialog = page.getByRole('dialog', { name: 'Screenshot canvas' })
   await expect(dialog).toBeVisible()
 
@@ -80,7 +85,7 @@ test('fails a stuck full-canvas capture after 20 seconds and closes on Escape', 
   await dialog.getByRole('button', { name: 'Close screenshot dialog' }).click()
   await expect(dialog).toBeHidden()
 
-  await runCanvasCommand(page, 'Screenshot')
+  await openScreenshotFromExport(page)
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Full canvas' }).click()
   await expect(dialog.getByRole('button', { name: 'Rendering' })).toBeDisabled()

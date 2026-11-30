@@ -6,7 +6,9 @@ import {
   addApiResource,
   addDatabaseTable,
   canvasDatabaseTarget,
+  canvasPlatform,
   withCanvasDatabaseTarget,
+  withCanvasPlatform,
   addReferenceToCanvas,
   applyStandardErrors,
   buildApiReferenceDocument,
@@ -14,7 +16,10 @@ import {
   deriveManagedRelations,
   emptyEntityFields,
   exportDatabaseDdl,
+  exportDataDictionary,
+  exportDbml,
   exportOpenApiDocument,
+  exportTerraform,
   findEntityType,
   getEntityMeta,
   OpenApiExportError,
@@ -58,6 +63,8 @@ import { CanvasValidationContext } from './CanvasValidationContext'
 import { CanvasWorkspace } from './CanvasWorkspace'
 import { EditorChrome } from './EditorChrome'
 import { EditorDialogs } from './EditorDialogs'
+import { ExportDialog } from './ExportDialog'
+import type { ExportFormatId, ExportSettingsAction } from './exportFormats'
 import { useCanvasCommands } from './commands'
 import { useCanvasDocument } from './document/useCanvasDocument'
 import { makeEntityNode } from './graph/nodes'
@@ -188,6 +195,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
   const [addTableRequest, setAddTableRequest] = useState<{ schema?: string } | null>(null)
   const [databaseImportOpen, setDatabaseImportOpen] = useState(false)
   const [databaseSettingsOpen, setDatabaseSettingsOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [compareHead, setCompareHead] = useState<JsonObject | null>(null)
   const [suppressions, setSuppressions] = useState<ValidationSuppression[]>(() => (
     readValidationSuppressions(document.canvas)
@@ -313,6 +321,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     onBack,
     onReloaded: () => window.setTimeout(() => void fitView({ padding: 0.25, maxZoom: 1.2 }), 0),
   })
+  const platform = useMemo(() => canvasPlatform(baseCanvas), [baseCanvas])
 
   const graph = useCanvasGraph({
     nodes,
@@ -560,7 +569,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     const exported = exportOpenApiDocument(canvas)
     return {
       text: format === 'yaml' ? stringifyOpenApiYaml(exported) : JSON.stringify(exported, null, 2),
-      filename: `${titleSlug(title)}.openapi.${format}`,
+      filename: `${titleSlug(title)}.${format}`,
     }
   }, [baseCanvas, edges, nodes, title])
 
@@ -628,6 +637,101 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
       reportExportFailure(cause)
     }
   }, [databaseTarget, exportDatabase, reportExportFailure, setError, setNotice])
+
+  const documentExport = useCallback((kind: 'dbml' | 'dictionary') => {
+    const canvas = withCanvasDatabaseTarget(
+      fromFlowCanvas(nodes, edges, baseCanvas),
+      databaseTarget,
+    )
+    return kind === 'dbml'
+      ? { text: exportDbml(canvas), filename: `${titleSlug(title)}.dbml` }
+      : { text: exportDataDictionary(canvas, title), filename: `${titleSlug(title)}-dictionary.md` }
+  }, [baseCanvas, databaseTarget, edges, nodes, title])
+
+  const terraformExport = useCallback(() => {
+    const canvas = withCanvasPlatform(
+      fromFlowCanvas(nodes, edges, baseCanvas),
+      canvasPlatform(baseCanvas),
+    )
+    return {
+      text: exportTerraform(canvas, { title }),
+      filename: `${titleSlug(title)}.tf`,
+    }
+  }, [baseCanvas, edges, nodes, title])
+
+  const copyCanvasFile = useCallback(() => {
+    const canvas = withCanvasDatabaseTarget(
+      withCanvasPlatform(fromFlowCanvas(nodes, edges, baseCanvas), canvasPlatform(baseCanvas)),
+      databaseTarget,
+    )
+    void navigator.clipboard.writeText(JSON.stringify(canvas, null, 2))
+      .then(() => setNotice('Copied the canvas file.'))
+      .catch(() => setError('Clipboard access was denied.'))
+  }, [baseCanvas, databaseTarget, edges, nodes, setError, setNotice])
+
+  const onExportFormat = useCallback((id: ExportFormatId) => {
+    const downloadTextOutput = (output: { filename: string; text: string }, mediaType: string) => {
+      downloadText(output.filename, output.text, mediaType)
+      setNotice(`Exported ${output.filename}.`)
+    }
+    try {
+      if (id === 'canvas') {
+        void download()
+        return
+      }
+      if (id === 'image') {
+        setExportOpen(false)
+        capture.openScreenshot()
+        return
+      }
+      if (id === 'terraform') {
+        downloadTextOutput(terraformExport(), 'text/plain')
+        return
+      }
+      if (id === 'openapi-yaml' || id === 'openapi-json') {
+        onExportOpenApi(id === 'openapi-yaml' ? 'yaml' : 'json')
+        return
+      }
+      if (id === 'sql') {
+        onExportDatabase()
+        return
+      }
+      downloadTextOutput(documentExport(id), id === 'dbml' ? 'text/plain' : 'text/markdown')
+    } catch (cause) {
+      reportExportFailure(cause)
+    }
+  }, [capture, documentExport, download, onExportDatabase, onExportOpenApi, reportExportFailure, setNotice, terraformExport])
+
+  const onCopyFormat = useCallback((id: ExportFormatId) => {
+    const copyTextOutput = (label: string, text: string) => {
+      void navigator.clipboard.writeText(text)
+        .then(() => setNotice(`Copied ${label}.`))
+        .catch(() => setError('Clipboard access was denied.'))
+    }
+    try {
+      if (id === 'canvas') {
+        copyCanvasFile()
+        return
+      }
+      if (id === 'image') return
+      if (id === 'terraform') {
+        copyTextOutput('Terraform', terraformExport().text)
+        return
+      }
+      if (id === 'openapi-yaml' || id === 'openapi-json') {
+        onCopyOpenApi(id === 'openapi-yaml' ? 'yaml' : 'json')
+        return
+      }
+      if (id === 'sql') {
+        onCopyDatabase()
+        return
+      }
+      const output = documentExport(id)
+      copyTextOutput(id === 'dbml' ? 'DBML' : 'the data dictionary', output.text)
+    } catch (cause) {
+      reportExportFailure(cause)
+    }
+  }, [copyCanvasFile, documentExport, onCopyDatabase, onCopyOpenApi, reportExportFailure, setError, setNotice, terraformExport])
 
   const addResource = useCallback((input: AddApiResourceInput): string[] => {
     const canvas = fromFlowCanvas(nodes, edges, baseCanvas)
@@ -946,15 +1050,10 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     onTidyDatabase: graph.autoLayoutDatabase,
     onFitCards: graph.autoFitAll,
     onFitView: graph.fitCanvas,
-    onDownload: () => guardExport('Canvas export', () => { void download() }),
-    onScreenshot: () => guardExport('View image', capture.openScreenshot),
+    onExport: () => setExportOpen(true),
     onAddResource: () => setAddResourceOpen(true),
     onStandardErrors: standardErrors,
     selectedEndpointCount,
-    onExportOpenApi: (format) => guardExport('OpenAPI export', () => onExportOpenApi(format)),
-    onCopyOpenApi: (format) => guardExport('OpenAPI copy', () => onCopyOpenApi(format)),
-    onExportDatabase: () => guardExport('DDL export', onExportDatabase),
-    onCopyDatabase: () => guardExport('DDL copy', onCopyDatabase),
     onDatabaseSettings: openDatabaseSettings,
     onCompare: openCompare,
     onHelp: () => setHelpOpen(true),
@@ -1139,6 +1238,25 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
               onClose={() => setDatabaseSettingsOpen(false)}
             />
           )}
+          <ExportDialog
+            open={exportOpen}
+            title={title}
+            profileId={profile.id}
+            platform={platform}
+            databaseTarget={databaseTarget}
+            readiness={validation.readiness}
+            onClose={() => setExportOpen(false)}
+            onReview={() => {
+              setExportOpen(false)
+              validation.openReview()
+            }}
+            onSettings={(action: ExportSettingsAction) => {
+              setExportOpen(false)
+              if (action === 'target') openDatabaseSettings()
+            }}
+            onDownload={(id) => guardExport('Export', () => onExportFormat(id))}
+            onCopy={(id) => guardExport('Export copy', () => onCopyFormat(id))}
+          />
           {blockedExport && (
             <PublishBlockedDialog
               label={blockedExport.label}

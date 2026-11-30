@@ -5157,6 +5157,85 @@ select {
   width: 100%;
 }
 
+.export-dialog {
+  width: min(720px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.export-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.export-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ui-panel-solid) 72%, transparent);
+}
+
+.export-row-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.export-row-copy strong {
+  color: var(--ui-strong);
+  font-size: 13px;
+}
+
+.export-row-copy small {
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.export-row-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-state {
+  font-size: 10px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.export-state.ready {
+  color: var(--ui-green);
+}
+
+.export-state.pending {
+  color: var(--ui-warning-text);
+}
+
+.export-state.blocked {
+  color: var(--ui-warning-text);
+}
+
+.export-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .export-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
 .canvas-card {
   position: relative;
   padding: 0;

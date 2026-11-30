@@ -149,6 +149,7 @@ function DesktopToolbar({ title, profileLabel, isSystems, isDatabase, databaseTa
   const rename = commandById(commands, 'rename')
   const views = commandById(commands, 'views')
   const review = commandById(commands, 'review')
+  const exportCommand = commandById(commands, 'export')
   const undo = commandById(commands, 'undo')
   const redo = commandById(commands, 'redo')
   const addCommands = commands.filter((command) => command.available && command.surface === 'add')
@@ -180,6 +181,12 @@ function DesktopToolbar({ title, profileLabel, isSystems, isDatabase, databaseTa
             </button>
           )}
           {review && <ReviewButton command={review} />}
+          {exportCommand && (
+            <button className="bar-button" onClick={exportCommand.run} aria-label={exportCommand.label}>
+              <exportCommand.icon size={16} />
+              <span>{exportCommand.label}</span>
+            </button>
+          )}
           {display && <DisplayControl {...display} />}
         </div>
       </div>

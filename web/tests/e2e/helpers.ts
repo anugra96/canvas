@@ -33,3 +33,23 @@ export async function runCanvasCommand(page: Page, label: string) {
   await page.getByRole('button', { name: 'More canvas actions' }).click()
   await page.getByRole('menuitem').filter({ hasText: label }).click()
 }
+
+export async function openExport(page: Page) {
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Export', exact: true })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+export async function downloadExport(page: Page, label: string) {
+  const dialog = await openExport(page)
+  const downloadPromise = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: `Download ${label}`, exact: true }).click()
+  return downloadPromise
+}
+
+export async function copyExport(page: Page, label: string) {
+  const dialog = await openExport(page)
+  await dialog.getByRole('button', { name: `Copy ${label}`, exact: true }).click()
+  await expect(dialog).toBeVisible()
+}

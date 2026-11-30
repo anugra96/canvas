@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { expect, test, type Page } from '@playwright/test'
-import { addCanvasItem, runCanvasCommand, createCanvas, waitForSaved } from './helpers'
+import { addCanvasItem, downloadExport, runCanvasCommand, createCanvas, waitForSaved } from './helpers'
 
 interface SavedCanvasNode {
   id: string
@@ -15,9 +15,8 @@ interface SavedCanvasNode {
 }
 
 async function downloadCanvas(page: Page): Promise<{ nodes: SavedCanvasNode[] }> {
-  const downloadPromise = page.waitForEvent('download')
-  await runCanvasCommand(page, 'Download .canvas')
-  const path = await (await downloadPromise).path()
+  const download = await downloadExport(page, 'Canvas file')
+  const path = await download.path()
   if (!path) throw new Error('Missing downloaded canvas file')
   return JSON.parse(readFileSync(path, 'utf8')) as { nodes: SavedCanvasNode[] }
 }
@@ -160,9 +159,8 @@ test('downloads unsaved edits instead of the last saved copy', async ({ page }) 
   await page.getByLabel('Name', { exact: true }).fill('Fresh edit')
   await page.getByRole('button', { name: 'Done' }).click()
 
-  const downloadPromise = page.waitForEvent('download')
-  await runCanvasCommand(page, 'Download .canvas')
-  const path = await (await downloadPromise).path()
+  const download = await downloadExport(page, 'Canvas file')
+  const path = await download.path()
   if (!path) throw new Error('Missing downloaded canvas file')
   const canvas = JSON.parse(readFileSync(path, 'utf8')) as { nodes: { app?: { fields?: { name?: string } } }[] }
   expect(canvas.nodes.map((node) => node.app?.fields?.name)).toEqual(['Fresh edit'])

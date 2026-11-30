@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { createCanvas } from './helpers'
+import { createCanvas, downloadExport, openExport } from './helpers'
 
 const orderFixture = readFileSync(
   new URL('../../../packages/canvas-contract/src/database/fixtures/order-erd.sql', import.meta.url),
@@ -46,10 +46,7 @@ async function choosePostgresTarget(page: Page) {
 }
 
 async function exportDdl(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'More canvas actions' }).click()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export DDL' }).click()
-  const download = await downloadPromise
+  const download = await downloadExport(page, 'SQL DDL')
   const path = await download.path()
   if (!path) throw new Error('Missing downloaded DDL file')
   return readFileSync(path, 'utf8')
@@ -96,10 +93,7 @@ test('imports DDL, adds a column, and exports it in the DDL', async ({ page }) =
   await row.locator('input').nth(1).fill('text')
   await editor.getByRole('button', { name: 'Done' }).click()
 
-  await page.getByRole('button', { name: 'More' }).click()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export DDL' }).click()
-  const download = await downloadPromise
+  const download = await downloadExport(page, 'SQL DDL')
   const path = await download.path()
   if (!path) throw new Error('Missing downloaded DDL file')
   const ddl = readFileSync(path, 'utf8')
@@ -157,14 +151,12 @@ test('guides a first database design from the empty canvas to table editing', as
   await expect(panel.getByRole('button', { name: 'Import DDL', exact: true })).toBeVisible()
 
   const cardCount = await page.locator('.react-flow__node').count()
-  await page.getByRole('button', { name: 'More canvas actions' }).click()
-  const exportItem = page.getByRole('menuitem', { name: 'Export DDL', exact: true })
-  await expect(exportItem).toBeDisabled()
-  await expect(exportItem).toContainText('Choose a target in Database settings')
-  const copyItem = page.getByRole('menuitem', { name: 'Copy DDL', exact: true })
-  await expect(copyItem).toBeDisabled()
-  await expect(copyItem).toContainText('Choose a target in Database settings')
-  await page.keyboard.press('Escape')
+  const exportDialog = await openExport(page)
+  const sqlRow = exportDialog.getByRole('listitem', { name: 'SQL DDL', exact: true })
+  await expect(sqlRow).toContainText('Choose a target in Settings')
+  await expect(exportDialog.getByRole('button', { name: 'Choose a target in Settings', exact: true })).toBeVisible()
+  await expect(exportDialog.getByRole('button', { name: 'Download SQL DDL', exact: true })).toHaveCount(0)
+  await exportDialog.getByRole('button', { name: 'Close export', exact: true }).click()
 
   await page.getByRole('button', { name: 'More canvas actions' }).click()
   await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
@@ -635,4 +627,16 @@ test('opens Review from the Database toolbar and hides sections that do not appl
   await expect(review.getByRole('button', { name: /SQLite/ }).first()).toBeVisible()
   await expect(review.getByRole('button', { name: 'Ownership checks', exact: true })).toHaveCount(0)
   await review.getByRole('button', { name: 'Close review' }).click()
+})
+
+test('downloads DBML from the Export dialog', async ({ page }) => {
+  await createDatabaseCanvas(page, 'DBML export')
+  await addTable(page, 'customers')
+
+  const download = await downloadExport(page, 'DBML')
+  const path = await download.path()
+  if (!path) throw new Error('Missing downloaded DBML file')
+  const dbml = readFileSync(path, 'utf8')
+  expect(dbml).toContain('Table')
+  expect(dbml).toContain('customers')
 })

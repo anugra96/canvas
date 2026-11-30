@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Boxes,
   Box,
-  Camera,
   Copy,
   Database,
   Download,
@@ -74,15 +73,10 @@ interface CanvasCommandInput {
   onTidyDatabase: () => void
   onFitCards: () => void
   onFitView: () => void
-  onDownload: () => void
-  onScreenshot: () => void
+  onExport: () => void
   onAddResource: () => void
   onStandardErrors: () => void
   selectedEndpointCount: number
-  onExportOpenApi: (format: 'json' | 'yaml') => void
-  onCopyOpenApi: (format: 'json' | 'yaml') => void
-  onExportDatabase: () => void
-  onCopyDatabase: () => void
   onDatabaseSettings: () => void
   onCompare: () => void
   onHelp: () => void
@@ -305,84 +299,12 @@ export function useCanvasCommands(input: CanvasCommandInput): CanvasCommand[] {
       run: input.onCompare,
     },
     {
-      id: 'export.openapi-yaml',
-      label: 'Export OpenAPI YAML',
+      id: 'export',
+      label: 'Export',
       icon: Download,
-      surface: 'overflow',
-      section: 'export',
-      available: input.profileId === 'api',
-      run: () => input.onExportOpenApi('yaml'),
-    },
-    {
-      id: 'export.openapi-json',
-      label: 'Export OpenAPI JSON',
-      icon: Download,
-      surface: 'overflow',
-      section: 'export',
-      available: input.profileId === 'api',
-      run: () => input.onExportOpenApi('json'),
-    },
-    {
-      id: 'export.copy-openapi-yaml',
-      label: 'Copy OpenAPI YAML',
-      icon: Copy,
-      surface: 'overflow',
-      section: 'export',
-      available: input.profileId === 'api',
-      run: () => input.onCopyOpenApi('yaml'),
-    },
-    {
-      id: 'export.copy-openapi-json',
-      label: 'Copy OpenAPI JSON',
-      icon: Copy,
-      surface: 'overflow',
-      section: 'export',
-      available: input.profileId === 'api',
-      run: () => input.onCopyOpenApi('json'),
-    },
-    {
-      id: 'export.database',
-      label: 'Export DDL',
-      icon: Download,
-      surface: 'overflow',
-      section: 'export',
-      available: input.profileId === 'database',
-      disabled: input.databaseTarget !== 'postgres' && input.databaseTarget !== 'sqlite',
-      description: input.databaseTarget !== 'postgres' && input.databaseTarget !== 'sqlite'
-        ? 'Choose a target in Database settings'
-        : undefined,
-      run: input.onExportDatabase,
-    },
-    {
-      id: 'export.copy-database',
-      label: 'Copy DDL',
-      icon: Copy,
-      surface: 'overflow',
-      section: 'export',
-      available: input.profileId === 'database',
-      disabled: input.databaseTarget !== 'postgres' && input.databaseTarget !== 'sqlite',
-      description: input.databaseTarget !== 'postgres' && input.databaseTarget !== 'sqlite'
-        ? 'Choose a target in Database settings'
-        : undefined,
-      run: input.onCopyDatabase,
-    },
-    {
-      id: 'export.canvas',
-      label: 'Download .canvas',
-      icon: Download,
-      surface: 'overflow',
-      section: 'export',
+      surface: 'bar',
       available: true,
-      run: input.onDownload,
-    },
-    {
-      id: 'export.image',
-      label: 'Screenshot',
-      icon: Camera,
-      surface: 'overflow',
-      section: 'export',
-      available: true,
-      run: input.onScreenshot,
+      run: input.onExport,
     },
     {
       id: 'help.shortcuts',

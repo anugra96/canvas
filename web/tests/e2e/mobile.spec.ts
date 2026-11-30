@@ -48,7 +48,7 @@ test('keeps the mobile shell, editor, and card editing usable', async ({ page })
 
   await page.getByRole('button', { name: 'More canvas actions' }).click()
   await expect(page.getByRole('dialog', { name: 'Canvas actions' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Screenshot' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Export', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await addCanvasItem(page, 'Repository')
   await expect(page.locator('.entity-node')).toBeVisible()

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { parse as parseYaml } from 'yaml'
 
-import { createCanvas, waitForSaved } from './helpers'
+import { createCanvas, downloadExport, waitForSaved } from './helpers'
 
 const engineFixture = readFileSync(
   new URL('../../../packages/canvas-contract/src/openapi/fixtures/skyward-engine-v1.json', import.meta.url),
@@ -389,10 +389,7 @@ test('adds a resource, standard errors, and exports them as YAML', async ({ page
   await page.getByRole('menuitem', { name: 'Standard errors' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'standard error' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'More' }).click()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export OpenAPI YAML' }).click()
-  const download = await downloadPromise
+  const download = await downloadExport(page, 'OpenAPI 3.1 YAML')
   const path = await download.path()
   if (!path) throw new Error('Missing downloaded OpenAPI file')
   const yaml = readFileSync(path, 'utf8')
@@ -472,10 +469,7 @@ test('adds an endpoint only to an existing resource and exports it', async ({ pa
   await expect(card).toContainText('Task history')
   await expect(card).not.toContainText('Endpoint data unavailable')
 
-  await page.getByRole('button', { name: 'More' }).click()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export OpenAPI YAML' }).click()
-  const download = await downloadPromise
+  const download = await downloadExport(page, 'OpenAPI 3.1 YAML')
   const path = await download.path()
   if (!path) throw new Error('Missing downloaded OpenAPI file')
   const document = parseYaml(readFileSync(path, 'utf8')) as {
@@ -511,10 +505,7 @@ paths: {}
   await checkbox.check()
   await editor.getByRole('button', { name: 'Done' }).click()
 
-  await page.getByRole('button', { name: 'More' }).click()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export OpenAPI YAML' }).click()
-  const download = await downloadPromise
+  const download = await downloadExport(page, 'OpenAPI 3.1 YAML')
   const path = await download.path()
   if (!path) throw new Error('Missing downloaded OpenAPI file')
   const document = parseYaml(readFileSync(path, 'utf8')) as { security?: unknown }
@@ -525,10 +516,7 @@ paths: {}
   await reopened.getByLabel('Default security BearerAuth', { exact: true }).uncheck()
   await reopened.getByRole('button', { name: 'Done' }).click()
 
-  await page.getByRole('button', { name: 'More' }).click()
-  const secondDownloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export OpenAPI YAML' }).click()
-  const secondDownload = await secondDownloadPromise
+  const secondDownload = await downloadExport(page, 'OpenAPI 3.1 YAML')
   const secondPath = await secondDownload.path()
   if (!secondPath) throw new Error('Missing downloaded OpenAPI file')
   const secondDocument = parseYaml(readFileSync(secondPath, 'utf8')) as { security?: unknown }
@@ -568,10 +556,7 @@ test('edits a Resource lane title and description', async ({ page }) => {
   await expect(editor).toBeVisible()
   await editor.getByRole('button', { name: 'Done' }).click()
 
-  await page.getByRole('button', { name: 'More' }).click()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export OpenAPI YAML' }).click()
-  const download = await downloadPromise
+  const download = await downloadExport(page, 'OpenAPI 3.1 YAML')
   const path = await download.path()
   if (!path) throw new Error('Missing downloaded OpenAPI file')
   const document = parseYaml(readFileSync(path, 'utf8')) as {
@@ -623,10 +608,7 @@ test('opens field details by field name and exports maxLength', async ({ page })
   await editor.getByLabel('Max length', { exact: true }).fill('120')
   await editor.getByRole('button', { name: 'Done' }).click()
 
-  await page.getByRole('button', { name: 'More' }).click()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export OpenAPI YAML' }).click()
-  const download = await downloadPromise
+  const download = await downloadExport(page, 'OpenAPI 3.1 YAML')
   const path = await download.path()
   if (!path) throw new Error('Missing downloaded OpenAPI file')
   const document = parseYaml(readFileSync(path, 'utf8')) as {
