@@ -60,7 +60,6 @@ interface CanvasCommandInput {
   availableEntityTypes: Array<{ id: string; label: string }>
   onBack: () => void
   onRename: () => void
-  onAddNote: () => void
   onAddCard: () => void
   onAddEntity: (entityTypeId: string) => void
   onViews: () => void
@@ -107,21 +106,90 @@ function reviewCommand(input: CanvasCommandInput): CanvasCommand {
   }
 }
 
-const DATABASE_ADD_ORDER = ['table', 'db_enum', 'db_schema', 'note']
+const ADD_ORDER: Record<string, string[]> = {
+  systems: ['system', 'actor', 'repository', 'artifact', 'schema', 'note'],
+  api: ['resource', 'endpoint', 'schema', 'security_scheme', 'api_definition', 'note'],
+  database: ['table', 'db_enum', 'db_schema', 'note'],
+}
+
+const ADD_LABELS: Record<string, string> = {
+  api_definition: 'API details',
+  db_schema: 'Schema (namespace)',
+}
+
+function addDescription(profileId: string, entityTypeId: string): string | undefined {
+  if (entityTypeId === 'schema') {
+    return profileId === 'api'
+      ? 'A JSON Schema request or response body.'
+      : 'A JSON Schema contract shared between systems'
+  }
+  return {
+    system: 'A service, API, database, queue, worker, or job.',
+    actor: 'A person, role, or team that uses or owns the system.',
+    repository: 'The code that builds and ships a system.',
+    artifact: 'A versioned image, manifest, or other deliverable.',
+    note: 'A decision, risk, or question to remember.',
+    table: 'Rows and columns with keys, indexes, and relationships.',
+    db_enum: 'A named list of allowed values.',
+    db_schema: 'A PostgreSQL namespace that groups tables.',
+    resource: 'A group of endpoints for one thing, like payments.',
+    endpoint: 'One HTTP method and path.',
+    security_scheme: 'An OpenAPI security scheme for the API.',
+    api_definition: 'The OpenAPI title, version, servers, and owner.',
+  }[entityTypeId]
+}
+
+function addEntityCommand(
+  input: CanvasCommandInput,
+  entityType: { id: string; label: string },
+): CanvasCommand {
+  const needsResource = input.profileId === 'api'
+    && entityType.id === 'endpoint'
+    && input.resourceCount === 0
+  return {
+    id: `add.entity.${entityType.id}`,
+    label: ADD_LABELS[entityType.id] ?? entityType.label,
+    icon: entityType.id === 'note' ? StickyNote : Box,
+    surface: 'add',
+    available: true,
+    disabled: needsResource,
+    description: needsResource ? 'Add a resource first' : addDescription(input.profileId, entityType.id),
+    run: () => input.onAddEntity(entityType.id),
+  }
+}
+
+function addCommands(input: CanvasCommandInput): CanvasCommand[] {
+  if (!(input.profileId in ADD_ORDER)) {
+    return [
+      {
+        id: 'add.card',
+        label: 'Text card',
+        icon: Type,
+        surface: 'add',
+        available: true,
+        run: input.onAddCard,
+      },
+      ...input.availableEntityTypes.map((entityType) => addEntityCommand(input, entityType)),
+    ]
+  }
+  return ADD_ORDER[input.profileId]!.flatMap((entityTypeId) => {
+    if (input.profileId === 'api' && entityTypeId === 'resource') {
+      return [{
+        id: 'add.api-resource',
+        label: 'Resource',
+        icon: Boxes,
+        surface: 'add' as const,
+        available: true,
+        description: addDescription(input.profileId, 'resource'),
+        run: input.onAddResource,
+      }]
+    }
+    const entityType = input.availableEntityTypes.find((candidate) => candidate.id === entityTypeId)
+    return entityType ? [addEntityCommand(input, entityType)] : []
+  })
+}
 
 export function useCanvasCommands(input: CanvasCommandInput): CanvasCommand[] {
-  const addEntityTypes = input.availableEntityTypes
-    .filter((entityType) => !(input.profileId === 'database' && entityType.id === 'database_definition'))
-    .filter((entityType) => !(
-      input.isSystems
-      && input.profileId !== 'database'
-      && entityType.id === 'note'
-    ))
-  if (input.profileId === 'database') {
-    addEntityTypes.sort((left, right) => (
-      DATABASE_ADD_ORDER.indexOf(left.id) - DATABASE_ADD_ORDER.indexOf(right.id)
-    ))
-  }
   return [
     {
       id: 'back',
@@ -139,49 +207,7 @@ export function useCanvasCommands(input: CanvasCommandInput): CanvasCommand[] {
       available: true,
       run: input.onRename,
     },
-    {
-      id: 'add.note',
-      label: 'Note',
-      icon: StickyNote,
-      surface: 'add',
-      available: input.isSystems && input.profileId !== 'database',
-      run: input.onAddNote,
-    },
-    {
-      id: 'add.card',
-      label: 'Text card',
-      icon: Type,
-      surface: 'add',
-      available: !input.isSystems,
-      run: input.onAddCard,
-    },
-    ...addEntityTypes
-      .filter((entityType) => !(input.profileId === 'api' && entityType.id === 'resource'))
-      .map((entityType) => {
-        const needsResource = input.profileId === 'api'
-          && entityType.id === 'endpoint'
-          && input.resourceCount === 0
-        return {
-          id: `add.entity.${entityType.id}`,
-          label: input.profileId === 'database' && entityType.id === 'db_schema'
-            ? 'Schema (namespace)'
-            : entityType.label,
-          icon: Box,
-          surface: 'add' as const,
-          available: true,
-          disabled: needsResource,
-          description: needsResource ? 'Add a resource first' : undefined,
-          run: () => input.onAddEntity(entityType.id),
-        }
-      }),
-    {
-      id: 'add.api-resource',
-      label: 'Resource',
-      icon: Boxes,
-      surface: 'add',
-      available: input.profileId === 'api',
-      run: input.onAddResource,
-    },
+    ...addCommands(input),
     {
       id: 'settings',
       label: 'Settings',

@@ -26,7 +26,7 @@ async function fillProfile(page: Page, profile: Profile) {
 
   if (profile === 'api') {
     await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'API', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'API details', exact: true }).click()
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Resource', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Add resource' })

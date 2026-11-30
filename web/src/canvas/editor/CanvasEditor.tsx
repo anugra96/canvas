@@ -1034,7 +1034,6 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     availableEntityTypes,
     onBack: () => void back(),
     onRename: () => setRenameOpen(true),
-    onAddNote: graph.addNoteAtCenter,
     onAddCard: graph.addAtCenter,
     onAddEntity: (entityTypeId) => {
       if (isDatabase && entityTypeId === 'table') {
