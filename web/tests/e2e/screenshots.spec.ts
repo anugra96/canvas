@@ -50,3 +50,40 @@ test('exports full-canvas and selected-area PNG screenshots', async ({ page }) =
   expect(selection.height).toBeGreaterThan(2000)
   expect(selection.bytes).toBeGreaterThan(10_000)
 })
+
+test('fails a stuck full-canvas capture after 20 seconds and closes on Escape', async ({ page }) => {
+  await page.goto('/')
+  await createCanvas(page)
+  await page.locator('.canvas-flow').waitFor()
+  await addCanvasItem(page, 'Text card')
+  await page.locator('.node-text').waitFor()
+
+  await runCanvasCommand(page, 'Screenshot')
+  const dialog = page.getByRole('dialog', { name: 'Screenshot canvas' })
+  await expect(dialog).toBeVisible()
+
+  await page.clock.install()
+  await page.evaluate(() => {
+    const OriginalImage = window.Image
+    window.Image = class extends OriginalImage {
+      set src(_value: string | URL | null) {
+        // Simulate an image decode that never finishes inside the capture.
+      }
+    } as typeof Image
+  })
+
+  await dialog.getByRole('button', { name: 'Full canvas' }).click()
+  await expect(dialog.getByRole('button', { name: 'Rendering' })).toBeDisabled()
+  await page.clock.fastForward(21_000)
+  await expect(dialog.getByRole('alert')).toContainText('longer than 20 seconds')
+  await expect(dialog.getByRole('button', { name: 'Close screenshot dialog' })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Close screenshot dialog' }).click()
+  await expect(dialog).toBeHidden()
+
+  await runCanvasCommand(page, 'Screenshot')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Full canvas' }).click()
+  await expect(dialog.getByRole('button', { name: 'Rendering' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})

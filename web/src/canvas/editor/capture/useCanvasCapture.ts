@@ -3,7 +3,13 @@ import { toPng } from 'html-to-image'
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 
 import type { CanvasFlowNode } from '../../model/adapter'
-import { captureDimensions, downloadUrl, safeFileTitle, withCaptureFooter } from './exportFile'
+import {
+  captureDimensions,
+  downloadUrl,
+  safeFileTitle,
+  withCaptureFooter,
+  withCaptureTimeout,
+} from './exportFile'
 
 interface UseCanvasCaptureInput {
   nodes: CanvasFlowNode[]
@@ -36,6 +42,7 @@ export function useCanvasCapture({
   const [dragBox, setDragBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   const areaStart = useRef<{ clientX: number; clientY: number } | null>(null)
   const areaCurrent = useRef<{ clientX: number; clientY: number } | null>(null)
+  const captureToken = useRef(0)
 
   const openScreenshot = useCallback(() => {
     setScreenshotError('')
@@ -76,7 +83,7 @@ export function useCanvasCapture({
     })
     const dataUrl = await withCaptureFooter(captured, footer, background)
 
-    downloadUrl(dataUrl, `${safeFileTitle(title)}-${suffix}.png`)
+    return { dataUrl, filename: `${safeFileTitle(title)}-${suffix}.png` }
   }, [clearSelection, flowRef, footer, screenshotScale, title])
 
   const captureFull = useCallback(async () => {
@@ -84,16 +91,21 @@ export function useCanvasCapture({
       setScreenshotError('Add a card before capturing the canvas.')
       return
     }
+    const token = captureToken.current + 1
+    captureToken.current = token
     setScreenshotBusy(true)
     setScreenshotError('')
     try {
-      await captureBounds(getNodesBounds(nodes), 'full', 0.05)
+      const capture = await withCaptureTimeout(captureBounds(getNodesBounds(nodes), 'full', 0.05))
+      if (token !== captureToken.current) return
+      downloadUrl(capture.dataUrl, capture.filename)
       setScreenshotOpen(false)
       setNotice('Screenshot downloaded.')
     } catch (cause) {
+      if (token !== captureToken.current) return
       setScreenshotError(cause instanceof Error ? cause.message : 'Could not create the screenshot.')
     } finally {
-      setScreenshotBusy(false)
+      if (token === captureToken.current) setScreenshotBusy(false)
     }
   }, [captureBounds, nodes, setNotice])
 
@@ -106,7 +118,10 @@ export function useCanvasCapture({
   }, [prepareAreaSelection])
 
   const closeScreenshot = useCallback(() => {
+    captureToken.current += 1
     setScreenshotOpen(false)
+    setScreenshotBusy(false)
+    setScreenshotError('')
   }, [])
 
   const cancelAreaSelection = useCallback(() => {
@@ -169,15 +184,20 @@ export function useCanvasCapture({
     }
     if (bounds.width < 12 || bounds.height < 12) return
     setAreaMode(false)
+    const token = captureToken.current + 1
+    captureToken.current = token
     setScreenshotBusy(true)
     setNotice('Rendering screenshot...')
     try {
-      await captureBounds(bounds, 'selection', 0.02)
+      const capture = await withCaptureTimeout(captureBounds(bounds, 'selection', 0.02))
+      if (token !== captureToken.current) return
+      downloadUrl(capture.dataUrl, capture.filename)
       setNotice('Screenshot downloaded.')
     } catch (cause) {
+      if (token !== captureToken.current) return
       setError(cause instanceof Error ? cause.message : 'Could not create the screenshot.')
     } finally {
-      setScreenshotBusy(false)
+      if (token === captureToken.current) setScreenshotBusy(false)
     }
   }, [captureBounds, clientToFlow, setError, setNotice])
 

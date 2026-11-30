@@ -2,6 +2,26 @@ export function safeFileTitle(value: string, fallback = 'canvas'): string {
   return value.replace(/[^a-z0-9._-]+/gi, '-').replace(/^-+|-+$/g, '') || fallback
 }
 
+export const CAPTURE_TIMEOUT_MS = 20_000
+
+export function withCaptureTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error('Screenshot took longer than 20 seconds. Try again or select a smaller area.'))
+    }, CAPTURE_TIMEOUT_MS)
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer)
+        resolve(value)
+      },
+      (cause) => {
+        window.clearTimeout(timer)
+        reject(cause)
+      },
+    )
+  })
+}
+
 export function captureDimensions(bounds: { width: number; height: number }): {
   width: number
   height: number

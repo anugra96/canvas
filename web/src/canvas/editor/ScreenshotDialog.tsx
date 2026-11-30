@@ -29,11 +29,11 @@ export function ScreenshotDialog({
   useEffect(() => {
     if (!open) return
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busy) onClose()
+      if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [open, busy, onClose])
+  }, [open, onClose])
 
   if (!open) return null
 
@@ -41,7 +41,7 @@ export function ScreenshotDialog({
     <div
       className="screenshot-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose()
+        if (event.target === event.currentTarget) onClose()
       }}
     >
       <section
@@ -55,7 +55,7 @@ export function ScreenshotDialog({
             <span className="screenshot-kicker"><Camera size={13} /> Export image</span>
             <h2 id="screenshot-title">Screenshot canvas</h2>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Close screenshot dialog" disabled={busy}>
+          <button className="icon-button" onClick={onClose} aria-label="Close screenshot dialog">
             <X size={16} />
           </button>
         </header>
