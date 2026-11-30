@@ -16,6 +16,7 @@ import {
   type CanvasNodeSide,
   type CanvasProfile,
   type CanvasProfileIssue,
+  type DatabaseTarget,
   type JsonCanvas,
   type Ontology,
   type ReviewMode,
@@ -71,6 +72,7 @@ interface UseCanvasValidationInput {
   isApi: boolean
   isSystemsCanvas: boolean
   districtsEnabled: boolean
+  databaseTarget?: DatabaseTarget
   reviewMode: ReviewMode
   suppressions: ValidationSuppression[]
   setSuppressions: (update: (current: ValidationSuppression[]) => ValidationSuppression[]) => void
@@ -94,6 +96,7 @@ export function useCanvasValidation({
   isApi,
   isSystemsCanvas,
   districtsEnabled,
+  databaseTarget,
   reviewMode,
   suppressions,
   setSuppressions,
@@ -191,6 +194,7 @@ export function useCanvasValidation({
     isApi,
     linkedEndpoints,
     districtsEnabled,
+    databaseTarget,
   })
   const suppressionByFingerprint = useMemo(
     () => new Map(suppressions.map((suppression) => [suppression.fingerprint, suppression])),

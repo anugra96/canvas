@@ -379,6 +379,7 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     isApi,
     isSystemsCanvas: isSystems,
     districtsEnabled,
+    databaseTarget,
     reviewMode,
     suppressions,
     setSuppressions,

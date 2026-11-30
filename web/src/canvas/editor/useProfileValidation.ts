@@ -6,8 +6,10 @@ import {
   validateApiDesign,
   validateEndpointLinks,
   validateProfileCanvas,
+  withCanvasDatabaseTarget,
   withCanvasDistricts,
   type CanvasProfile,
+  type DatabaseTarget,
   type JsonCanvas,
   type Ontology,
 } from '@canvas/contract'
@@ -26,6 +28,7 @@ export function useProfileValidation({
   isApi,
   linkedEndpoints = new Map(),
   districtsEnabled = true,
+  databaseTarget,
 }: {
   nodes: CanvasFlowNode[]
   edges: CanvasFlowEdge[]
@@ -36,11 +39,15 @@ export function useProfileValidation({
   isApi: boolean
   linkedEndpoints?: ReadonlyMap<string, readonly string[]>
   districtsEnabled?: boolean
+  databaseTarget?: DatabaseTarget
 }) {
   return useMemo(() => {
     if (!isSystems) return { issues: [], levelReadiness: [] }
-    // The saved base canvas may hold an older districts setting; validate with the current one.
-    const canvas = withCanvasDistricts(fromFlowCanvas(nodes, edges, baseCanvas), districtsEnabled)
+    // The saved base canvas may hold older settings; validate with the current ones.
+    const canvas = withCanvasDatabaseTarget(
+      withCanvasDistricts(fromFlowCanvas(nodes, edges, baseCanvas), districtsEnabled),
+      databaseTarget,
+    )
     const readiness = isApi ? [] : levelReadiness(canvas.nodes ?? [], canvas.edges ?? [])
     return {
       issues: [
@@ -55,5 +62,5 @@ export function useProfileValidation({
       ],
       levelReadiness: readiness,
     }
-  }, [baseCanvas, districtsEnabled, edges, isApi, isSystems, linkedEndpoints, nodes, ontology, profile])
+  }, [baseCanvas, databaseTarget, districtsEnabled, edges, isApi, isSystems, linkedEndpoints, nodes, ontology, profile])
 }
