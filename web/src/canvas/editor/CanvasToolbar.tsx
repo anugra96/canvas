@@ -135,7 +135,7 @@ function PlatformBadge({
   return (
     <button
       type="button"
-      className={`target-badge${platform ? '' : ' empty'}`}
+      className={`platform-badge${platform ? '' : ' empty'}`}
       aria-label={`Platform: ${label}`}
       title={`Platform: ${label}. Open Systems settings`}
       onClick={onOpen}

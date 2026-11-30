@@ -69,18 +69,20 @@ the first accessibility read after load can be empty.
 | --- | --- |
 | `button "Add"` | Menu of card types for this profile (`menuitem` per type) |
 | `button "Display"` | Edge and label visibility presets |
-| `button "More canvas actions"` | Replan layout for the profile (then `button "Apply"` in `region "Layout preview"`), `Fit cards to content`, `Zoom to fit`, export for the profile (`Export DDL`, `Export OpenAPI YAML`), `Download .canvas`, `Screenshot`, `Keyboard shortcuts`. Database `Export DDL` and `Copy DDL` need `Target: PostgreSQL` or `SQLite` in Database settings |
+| `button "Export"` | Opens `dialog "Export"` on every profile. Each row names a format, says what it contains, shows `Ready` or `<n> to finish`, and offers `button "Download <format>"` and `button "Copy <format>"` for text formats. Image opens `dialog "Screenshot canvas"`; Canvas file downloads `<title>.canvas` |
+| `button "More canvas actions"` | Replan or tidy layout for the profile (then `button "Apply"` in `region "Layout preview"`), `Fit cards to content`, `Zoom to fit`, `Settings` where the profile has it, `Keyboard shortcuts` |
 | `button "Database target: No target"` (or `PostgreSQL` / `SQLite`) | Beside the Database profile badge: shows the current target and opens `dialog "Database settings"` when clicked |
-| `menuitem "Database settings"` | Database canvases: open `dialog "Database settings"`; `combobox "Target"` chooses `PostgreSQL` or `SQLite` (`DynamoDB` stays disabled); the hint below says what the choice changes; `Save` updates the target and stored Database definition, creating the definition only when fields change. No Database card is drawn |
+| `button "Platform: No platform"` (or `AWS`) | Beside the Systems profile badge: shows the chosen platform and opens `dialog "Systems settings"` when clicked |
+| `menuitem "Settings"` | Systems: `dialog "Systems settings"` with `combobox "Platform"` (`Not chosen`, `AWS`) and `checkbox "Ownership checks"`. Database: `dialog "Database settings"` with the target and Database fields |
 | `button "Add table here"` | In a Schema lane header: open Add table with that lane's schema filled in |
 | `button "Connect"` | Shown when one card is selected (Raw, Systems): click it, then the target card |
 | `combobox "Group owner"` | Shown when one group is selected (Systems, Ownership checks on): picks the owning Actor card; `No owner` makes it a plain group |
-| `button "Ownership checks"` | Review header (Systems): turns group owners and ownership checks off or on for the canvas |
+| `combobox "Runs on"` | In a System editor for kinds `service`, `api`, or `worker` on an AWS canvas: `ECS Fargate` (`ecs_fargate`) or `Lambda` (`lambda`). Hidden without AWS or for other kinds; absent means ECS Fargate |
 | `combobox "Endpoint"` | Shown for one selected `uses` line to an API System: picks the endpoint the call uses, or `No endpoint` |
 | `button "Create or open API canvas"` | In an API System's editor: creates and links an API canvas, then opens it on the next click |
 | `button "Create or open Database canvas"` | In a Database System's editor: creates and links a Database canvas, then opens it on the next click |
 | `button "Review: Ready to export"` or `button "Review: <n> to finish"` | Opens the Review checklist, issues, and level readiness; the visible label is the state, the accessible name always starts with `Review:`. Close with `button "Close review"` |
-| `button "Show <checklist item>"` | In the Review checklist: selects the first card concerned by that item |
+| `button "Show <checklist item>"` | In the Review checklist, on an unfinished item: selects the first card concerned by that item. Done items come last and have no Show button |
 | `button "Fix"` | On a Review issue row or an Export blocked row: selects the card or line and opens its editor (the field when the issue names one) |
 | `button "More actions for <issue>"` | Secondary issue actions; opens the ignore-reason prompt, then `button "Ignore"` |
 | `button "Fit View"` | Fit all cards in view. Use it before double-clicking a card that may be off-screen |
@@ -113,14 +115,18 @@ reference script that builds a full example by hand and checks the export.
 
 - **Cards:** read the card text. Table cards list `name type` per column with
   badges `PK`, `FK`, `UQ`, `NULL` (nullable), `IDX` (leads an index).
-- **Any profile:** `More canvas actions` → `Download .canvas` saves pending
+- **Any profile:** `Export` → `button "Download Canvas file"` saves pending
   edits, then downloads the canvas JSON. Cards: `nodes[].id`, `nodes[].app.entityType`,
   `nodes[].app.fields`. Lines: `edges[].fromNode` and `edges[].toNode` (card ids),
   `edges[].app.relationType`.
 - **Database Rows:** open a table, choose the Rows tab, and read `N of M rows valid`.
   Saved sample rows survive Done; test data does not. Renaming or removing a
   column updates or drops its sample key.
-- **API export:** `Export OpenAPI YAML`. **Database export:** `Export DDL`.
+- **Exports:** `Export` lists only this profile's formats. API: `button "Download OpenAPI 3.1 YAML"`
+  or `"... JSON"`. Database: `button "Download SQL DDL"`, `"... DBML"`, or
+  `"... Data dictionary"`; SQL is disabled with `button "Choose a target in Settings"`
+  until a target is chosen. Systems with AWS: `button "Download Terraform (AWS)"`
+  writes `<title>.tf`; without AWS the row offers `button "Choose AWS in Settings"`.
   Compare by meaning, not text (key order, cast spelling, and quoting may differ).
 
 ## Known limits (check before you promise a result)

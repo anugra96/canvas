@@ -93,9 +93,9 @@ test('build Simple Tasks system by hand', async ({ page }) => {
     .click()
 
   // 4. Download and check what was built.
-  await page.getByRole('button', { name: 'More canvas actions', exact: true }).click()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
   const download = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Download .canvas' }).click()
+  await page.getByRole('button', { name: 'Download Canvas file', exact: true }).click()
   const out = join(process.env.CANVAS_UI_OUT ?? test.info().outputDir, 'simple-tasks-system.canvas')
   await (await download).saveAs(out)
 

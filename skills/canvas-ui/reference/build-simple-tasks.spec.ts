@@ -72,7 +72,7 @@ test('build simple_tasks by hand', async ({ page }) => {
 
   // 2. Database settings
   await page.getByRole('button', { name: 'More canvas actions', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Database settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('simple_tasks')
   await page.getByLabel('Server version', { exact: true }).fill('16')
   await page.getByLabel('Extensions', { exact: true }).fill('pgcrypto public')
@@ -171,9 +171,9 @@ test('build simple_tasks by hand', async ({ page }) => {
   // 7. Tidy and export
   await page.getByRole('button', { name: 'More canvas actions', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Tidy database layout', exact: true }).click()
-  await page.getByRole('button', { name: 'More canvas actions', exact: true }).click()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
   const download = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export DDL', exact: true }).click()
+  await page.getByRole('button', { name: 'Download SQL DDL', exact: true }).click()
   const ddl = readFileSync((await (await download).path())!, 'utf8')
   for (const t of TABLES) expect(ddl).toContain(`CREATE TABLE ${t.schema}.${t.name}`)
   expect(ddl).toContain('ON DELETE CASCADE')

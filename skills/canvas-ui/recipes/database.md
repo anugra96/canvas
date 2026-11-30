@@ -4,18 +4,18 @@ Profile: Database. Order matters: enums and tables first, foreign keys after
 both tables exist.
 
 ```text
-Create canvas (Database) → Database settings (Target: PostgreSQL) → Enums
+Create canvas (Database) → Settings (Target: PostgreSQL) → Enums
   → Tables (columns, PK, checks, indexes) → Foreign keys → Schema descriptions
-  → Tidy database layout → Export DDL → compare
+  → Tidy database layout → Export → Download SQL DDL or DBML
 ```
 
 New canvases have no target. Tables and enums can be designed first; choose
-PostgreSQL or SQLite in Database settings when the model is ready to export.
+PostgreSQL or SQLite in Settings when the model is ready to export.
 Review explains what does not fit the chosen target.
 
 ## 1. Database settings
 
-1. `More canvas actions` → `menuitem "Database settings"` opens
+1. `More canvas actions` → `menuitem "Settings"` (or the target badge) opens
    `dialog "Database settings"`. No Database card is drawn on the canvas; the
    settings update the stored definition behind the scenes. `Save` creates it
    when it is missing. Use the same command to open the dialog again later.
@@ -147,7 +147,7 @@ Rules:
   once as `Ignored columns: x, y`, not dropped silently.
 - Column types that are not neutral (for example `jsonb`, `inet`) are listed as
   not checked. CHECK constraints and generated columns are not evaluated.
-- Sample rows are a preview: `Export DDL` does not write INSERT statements.
+- Sample rows are a preview: the SQL DDL export does not write INSERT statements.
 
 ## 4. Foreign keys
 
@@ -171,9 +171,10 @@ Fill `Description`, `Done`.
 ## 6. Finish
 
 1. `More canvas actions` → `Tidy database layout`.
-2. `More canvas actions` → `Export DDL` (download) or `Copy DDL`. Both are
-   disabled with "Choose a target in Database settings" until `Target` is
-   `PostgreSQL` or `SQLite`.
+2. `Export` → `button "Download SQL DDL"` or `button "Copy SQL DDL"`. The SQL
+   row shows `button "Choose a target in Settings"` until `Target` is
+   `PostgreSQL` or `SQLite`. The same dialog offers `DBML` and `Data dictionary`
+   without a target.
 3. Check the target's output:
    - PostgreSQL writes foreign keys as trailing
      `ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY`, puts `DEFAULT` before
@@ -207,13 +208,13 @@ for every item the export cannot keep:
 
 SQLite exports `varchar(n)`, `boolean`, `json`, and enums as checks, so inserting
 outside those rules fails in `sqlite3` just as the PostgreSQL constraints would.
-`Copy DDL` says `Copied SQLite DDL.` after a successful copy.
+`Copy SQL DDL` says `Copied SQLite DDL.` after a successful copy.
 
 ## Failure signs
 
 | Sign | Meaning |
 | --- | --- |
-| `Export DDL` is disabled | Choose `PostgreSQL` or `SQLite` under `combobox "Target"` in Database settings |
+| The SQL row says `Choose a target in Settings` | Choose `PostgreSQL` or `SQLite` under `combobox "Target"` in Database settings |
 | Card shows "Double-click to add columns." after an edit | The edit did not save. Reopen and read the alert |
 | `getByLabel('Column N ...')` not found | Row N does not exist yet: click `Add column`. For `identity`, `generated`, or `comment`, first click `More for <col>` |
 | Double-click opens nothing | The card is off-screen or under a dialog. Press `Escape`, click `Fit View`, retry |

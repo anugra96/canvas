@@ -14,15 +14,15 @@ const TARGET_LABELS: Record<DatabaseTarget, string> = {
 
 function nextStep(profileId: string, databaseTarget: DatabaseTarget | undefined): string {
   if (profileId === 'api') {
-    return 'Open More > Export to download OpenAPI YAML, OpenAPI JSON, or the .canvas file.'
+    return 'Open Export to download OpenAPI YAML or JSON.'
   }
   if (profileId === 'database') {
     if (databaseTarget === 'postgres' || databaseTarget === 'sqlite') {
-      return `Open More > Export to download ${TARGET_LABELS[databaseTarget]} DDL, the .canvas file, or a screenshot.`
+      return `Open Export to download ${TARGET_LABELS[databaseTarget]} DDL, DBML, or the data dictionary.`
     }
-    return 'Open More > Export to download the .canvas file or a screenshot.'
+    return 'Open Export to download DBML, the data dictionary, or the .canvas file.'
   }
-  return 'Open More > Export to download the .canvas file or a screenshot.'
+  return 'Open Export to download Terraform, the .canvas file, or an image.'
 }
 
 export function ReadinessChecklist({
@@ -37,6 +37,7 @@ export function ReadinessChecklist({
   onOpenItem: (item: DesignReadinessItem) => void
 }) {
   const remaining = readiness.items.filter((item) => !item.done)
+  const ordered = [...readiness.items].sort((left, right) => Number(left.done) - Number(right.done))
   return (
     <section className="review-readiness" aria-label="Export readiness">
       <header className="review-readiness-head">
@@ -46,7 +47,7 @@ export function ReadinessChecklist({
         </span>
       </header>
       <ul className="review-readiness-list">
-        {readiness.items.map((item) => (
+        {ordered.map((item) => (
           <li key={item.id} className={`review-readiness-item${item.done ? ' done' : ''}`}>
             <span className="review-readiness-icon">
               {item.done ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
@@ -57,7 +58,7 @@ export function ReadinessChecklist({
                 <small>{item.count === 1 ? '1 left' : `${item.count} left`}</small>
               )}
             </span>
-            {(item.nodeIds.length > 0 || item.id === 'target') && (
+            {!item.done && (item.nodeIds.length > 0 || item.id === 'target') && (
               <button
                 type="button"
                 className="validation-link-button"

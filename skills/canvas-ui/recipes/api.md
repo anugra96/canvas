@@ -6,7 +6,7 @@ the canvas draws them from the forms (endpoint → schema, endpoint → security
 ```text
 Create canvas (API) → API card → Security → Resource (scaffolds endpoints + schemas)
   → edit resource, schemas, endpoints → Add endpoint → Standard errors
-  → Tidy API layout → Export OpenAPI YAML → compare
+  → Tidy API layout → Review → Export → Download OpenAPI 3.1 YAML → compare
 ```
 
 ## 1. API card
@@ -105,7 +105,8 @@ Select endpoints (click one, Shift-click more), then `More canvas actions` →
 
 1. `More canvas actions` → `Tidy API layout`.
 2. `Review` lists contract issues. Close it with `button "Close review"`.
-3. `More canvas actions` → `Export OpenAPI YAML` (download) or `Copy OpenAPI YAML`.
+3. `Export` → `button "Download OpenAPI 3.1 YAML"` (or `button "Download OpenAPI 3.1 JSON"`),
+   or `button "Copy OpenAPI 3.1 YAML"` / `"... JSON"`. API has no Settings command.
 4. Compare by meaning: `info`, `servers`, `security`, `tags`, every path and
    method, `components.securitySchemes`, and each schema's `properties`,
    `required`, `enum`, `format`, and length limits.

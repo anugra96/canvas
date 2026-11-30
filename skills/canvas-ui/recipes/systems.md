@@ -6,7 +6,8 @@ the meaning, so their direction matters.
 ```text
 Create canvas (Systems) → cards (Actor, System, Repository, Artifact, Schema)
   → lines (Connect + Edge relation) → notes → Owners (group + Group owner)
-  → Replan layout → Apply preview → Review → Download .canvas
+  → Replan layout → Apply preview → Review → Export → Download Canvas file
+  (optional: Settings → Platform AWS → Runs on → Download Terraform (AWS))
 ```
 
 ## 1. Cards
@@ -18,7 +19,7 @@ Create canvas (Systems) → cards (Actor, System, Repository, Artifact, Schema)
 
 | Card | Use for | Fields (label) |
 | --- | --- | --- |
-| System | Anything that runs | `Name`, `Kind` (`service`, `api`, `database`, `queue`, `worker`, `job`, `cli`, `external`), `Owner`, `URL`, purpose (Markdown) |
+| System | Anything that runs | `Name`, `Kind` (`service`, `api`, `database`, `queue`, `worker`, `job`, `cli`, `external`, `storage`), `Runs on` (AWS only; `service`, `api`, `worker`), `Owner`, `URL`, purpose (Markdown) |
 | Actor | A person, role, or team | `Name`, `Kind` (`person`, `role`, `team`), purpose (Markdown) |
 | Repository | Where code lives | `Name`, `URL`, `Owner`, purpose (Markdown) |
 | Artifact | A built output (image, model, dataset) | `Name`, `Kind`, `Version`, `URI`, `Owner`, `Purpose`, Schema radio (`None`, `Define here`, `Use shared`) |
@@ -54,8 +55,9 @@ owner. A group with an owner is a team boundary; a group without one stays visua
 Review reports ownership issues under `Ownership`: `System outside any owned group`,
 `Group owner missing`, `Database used by more than one team`, and
 `Call skips the other team's API`. The first two are Publish warnings. They run
-only once a group has an owner. `button "Ownership checks"` in the Review header
-turns owners and these checks off for the canvas (the owners stay saved).
+only once a group has an owner. `More canvas actions` → `Settings` (or the
+`Platform` badge) opens `dialog "Systems settings"`; `checkbox "Ownership checks"`
+there turns owners and these checks off for the canvas (the owners stay saved).
 
 ## 3. Lines
 
@@ -103,7 +105,23 @@ API System uses `button "Create or open API canvas"` the same way.
 `Review` shows "Unassigned at level" when a card has no such parent, or when a
 database has two or more users. It is a warning, not an error.
 
-## 5. Finish
+## 5. AWS platform and Terraform
+
+1. Open `More canvas actions` → `Settings`, or click `button "Platform: No platform"`.
+   In `dialog "Systems settings"`, choose `combobox "Platform"` → `AWS` and
+   `button "Save"`. The badge beside Systems now reads `AWS`.
+2. Open a System with kind `service`, `api`, or `worker`. The editor gains
+   `combobox "Runs on"`: `ECS Fargate` (`ecs_fargate`, the default) or
+   `Lambda` (`lambda`). Other kinds and canvases without AWS hide it.
+3. `Review` adds an `AWS` category from the same deployment plan as the export:
+   `Not exported to AWS`, `Queue has no consumer`, `API has no public entry`,
+   `AWS name collision`, and `Database engine not PostgreSQL`. The checklist
+   gains `No AWS errors`.
+4. `Export` → `button "Download Terraform (AWS)"` writes `<title>.tf` (the
+   `main.tf` content). Without a platform the row shows
+   `button "Choose AWS in Settings"`.
+
+## 6. Finish
 
 1. `More canvas actions` → `Replan layout`, after the lines exist (the layout
    follows them; before that it stacks the cards in one column). The preview
@@ -111,7 +129,7 @@ database has two or more users. It is a warning, not an error.
    Escape or `button "Cancel"` discards the preview and leaves positions alone.
 2. `Review` (toolbar) lists issues. Close it with `button "Close review"` before
    you use the toolbar again: the panel covers it.
-3. `More canvas actions` → `Download .canvas`. Check the cards
+3. `Export` → `button "Download Canvas file"`. Check the cards
    (`app.entityType`, `app.fields`) and lines (`app.relationType`) in the file.
 
 ## Failure signs

@@ -139,9 +139,9 @@ test('build Simple Tasks API by hand', async ({ page }) => {
   // 8. Tidy and export.
   await moreAction(page, 'Tidy API layout')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'More canvas actions', exact: true }).click()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
   const download = page.waitForEvent('download')
-  await page.getByRole('menuitem', { name: 'Export OpenAPI YAML' }).click()
+  await page.getByRole('button', { name: 'Download OpenAPI 3.1 YAML', exact: true }).click()
   const out = join(process.env.CANVAS_UI_OUT ?? test.info().outputDir, 'simple-tasks-api.yaml')
   await (await download).saveAs(out)
 
