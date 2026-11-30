@@ -16,8 +16,9 @@ interface UseCanvasLinksInput {
   documentId: string
   profileId: string
   trail: Array<{ id: string; label: string }>
-  dirty: boolean
+  hasUnsavedWork: boolean
   save: () => Promise<CanvasDocument | null>
+  leave: (action: () => void) => Promise<void>
   onOpenLinkedCanvas: (canvasId: string, label: string) => void
   onOpenTrail: (index: number) => void
   nodes: CanvasFlowNode[]
@@ -32,8 +33,9 @@ export function useCanvasLinks({
   documentId,
   profileId,
   trail,
-  dirty,
+  hasUnsavedWork,
   save,
+  leave,
   onOpenLinkedCanvas,
   onOpenTrail,
   nodes,
@@ -119,7 +121,7 @@ export function useCanvasLinks({
   ) => {
     const node = nodes.find((candidate) => candidate.id === nodeId)
     if (!node) return
-    if (dirty) {
+    if (hasUnsavedWork) {
       const saved = await save()
       if (!saved) return
     }
@@ -132,7 +134,7 @@ export function useCanvasLinks({
         canvases.some((canvas) => canvas.id === link.canvasId && canvas.profile === targetProfile)
       ))
       if (linkedCanvas) {
-        onOpenLinkedCanvas(linkedCanvas.canvasId, linkedCanvas.label ?? linkLabel)
+        await leave(() => onOpenLinkedCanvas(linkedCanvas.canvasId, linkedCanvas.label ?? linkLabel))
         return
       }
       const child = await client.createCanvas(cardTitle, targetProfile)
@@ -141,26 +143,18 @@ export function useCanvasLinks({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not create the ${linkLabel}.`)
     }
-  }, [client, dirty, nodes, onOpenLinkedCanvas, save, setError, setNotice, updateCanvasLinks])
+  }, [client, hasUnsavedWork, leave, nodes, onOpenLinkedCanvas, save, setError, setNotice, updateCanvasLinks])
 
   const openLinkedCanvas = useCallback(async (link: CanvasLink) => {
     if (trail.some((entry) => entry.id === link.canvasId)) {
       throw new Error('That canvas is already open in the trail.')
     }
-    if (dirty) {
-      const saved = await save()
-      if (!saved) throw new Error('Save the current canvas before opening a linked canvas.')
-    }
-    onOpenLinkedCanvas(link.canvasId, link.label ?? 'Linked canvas')
-  }, [dirty, onOpenLinkedCanvas, save, trail])
+    await leave(() => onOpenLinkedCanvas(link.canvasId, link.label ?? 'Linked canvas'))
+  }, [leave, onOpenLinkedCanvas, trail])
 
   const openTrail = useCallback(async (index: number) => {
-    if (dirty) {
-      const saved = await save()
-      if (!saved) return
-    }
-    onOpenTrail(index)
-  }, [dirty, onOpenTrail, save])
+    await leave(() => onOpenTrail(index))
+  }, [leave, onOpenTrail])
 
   const canvasLinkNode = canvasLinkNodeId
     ? nodes.find((node) => node.id === canvasLinkNodeId)

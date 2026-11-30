@@ -297,3 +297,104 @@ describe('useCanvasDocument Keep mine recovery', () => {
     expect(harness.result.current.dirty).toBe(false)
   })
 })
+
+describe('useCanvasDocument leaving guard', () => {
+  it('keeps the user on the canvas and reports why when Back cannot save', async () => {
+    const saveCanvas = vi.fn(async () => {
+      throw new TypeError('fetch failed')
+    })
+    const harness = createHarness({
+      document: documentWith(emptyProfiled()),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.markDirty())
+    await act(async () => {
+      await harness.result.current.back()
+    })
+
+    expect(harness.onBack).not.toHaveBeenCalled()
+    expect(harness.result.current.hasUnsavedWork).toBe(true)
+    expect(harness.result.current.status).toBe('offline')
+    expect(harness.result.current.leavePrompt).toContain('Offline')
+  })
+
+  it('blocks Back during a conflict and asks for a resolution', async () => {
+    const baseCanvas = { ...emptyProfiled(), nodes: node('a', 'base') }
+    const local = { ...emptyProfiled(), nodes: node('a', 'local') }
+    const remote = documentWith({ ...emptyProfiled(), nodes: node('a', 'remote') }, 'etag-remote')
+    const saveCanvas = vi.fn(async () => {
+      throw new CanvasConflictError(remote)
+    })
+    const localFlow = toFlowCanvas(local, DEFAULT_ONTOLOGY)
+    const harness = createHarness({
+      document: documentWith(baseCanvas),
+      nodes: localFlow.nodes,
+      edges: localFlow.edges,
+      saveCanvas,
+    })
+
+    await act(async () => {
+      await harness.result.current.save()
+    })
+    expect(harness.result.current.conflicts).toHaveLength(1)
+    expect(harness.result.current.dirty).toBe(false)
+    expect(harness.result.current.hasUnsavedWork).toBe(true)
+
+    await act(async () => {
+      await harness.result.current.back()
+    })
+
+    expect(harness.onBack).not.toHaveBeenCalled()
+    expect(saveCanvas).toHaveBeenCalledTimes(1)
+    expect(harness.result.current.notice).toBe('Choose Keep mine or Load latest before leaving.')
+  })
+
+  it('leaves after a successful Try again from the unsaved-changes prompt', async () => {
+    let calls = 0
+    const saveCanvas = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) throw new TypeError('fetch failed')
+      return documentWith(emptyProfiled(), 'etag-saved')
+    })
+    const harness = createHarness({
+      document: documentWith(emptyProfiled()),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.markDirty())
+    await act(async () => {
+      await harness.result.current.back()
+    })
+    expect(harness.onBack).not.toHaveBeenCalled()
+    expect(harness.result.current.leavePrompt).toContain('Offline')
+
+    await act(async () => {
+      await harness.result.current.retryLeave()
+    })
+
+    expect(harness.onBack).toHaveBeenCalledTimes(1)
+    expect(harness.result.current.leavePrompt).toBeNull()
+  })
+
+  it('leaves only when the user explicitly discards unsaved work', async () => {
+    const saveCanvas = vi.fn(async () => {
+      throw new TypeError('fetch failed')
+    })
+    const harness = createHarness({
+      document: documentWith(emptyProfiled()),
+      saveCanvas,
+    })
+
+    act(() => harness.result.current.markDirty())
+    await act(async () => {
+      await harness.result.current.back()
+    })
+    expect(harness.onBack).not.toHaveBeenCalled()
+
+    act(() => harness.result.current.discardAndLeave())
+
+    expect(harness.onBack).toHaveBeenCalledTimes(1)
+    expect(harness.result.current.leavePrompt).toBeNull()
+  })
+})

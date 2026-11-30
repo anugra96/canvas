@@ -92,6 +92,8 @@ export function useCanvasDocument({
   const [notice, setNotice] = useState('')
   const [conflicts, setConflicts] = useState<MergeConflict[]>([])
   const [pendingLocal, setPendingLocal] = useState<JsonCanvas | null>(null)
+  const [leavePrompt, setLeavePrompt] = useState<string | null>(null)
+  const leaveActionRef = useRef<(() => void) | null>(null)
   const revisionRef = useRef(0)
   const inFlightRef = useRef<Promise<SaveOutcome> | null>(null)
   const localRef = useRef<LocalCanvasState>({
@@ -143,7 +145,12 @@ export function useCanvasDocument({
     )
   }, [])
 
-  const retryScheduled = status === 'offline' && dirty && !saving && conflicts.length === 0
+  const hasUnsavedWork = dirty || saving || conflicts.length > 0 || pendingLocal !== null
+  const retryScheduled = status === 'offline'
+    && dirty
+    && !saving
+    && conflicts.length === 0
+    && leavePrompt === null
 
   const changeReviewMode = useCallback((mode: ReviewMode) => {
     if (!reviewModesEnabled && mode !== 'design') return
@@ -162,6 +169,8 @@ export function useCanvasDocument({
   }, [markDirty])
 
   const applyConflict = useCallback((latest: CanvasDocument) => {
+    leaveActionRef.current = null
+    setLeavePrompt(null)
     const local = buildCanvas()
     const merged = mergeCanvas(baseCanvasRef.current, local, latest.canvas)
     const flow = toFlowCanvas(merged.canvas, ontology)
@@ -224,6 +233,8 @@ export function useCanvasDocument({
             setNotice('')
             setConflicts([])
             setPendingLocal(null)
+            setLeavePrompt(null)
+            leaveActionRef.current = null
             return { kind: 'saved', document: saved }
           }
           setDirty(true)
@@ -286,23 +297,77 @@ export function useCanvasDocument({
   }, [conflicts.length, runSave])
 
   useEffect(() => {
-    if (!dirty || saving || conflicts.length > 0) return
+    if (!dirty || saving || conflicts.length > 0 || leavePrompt !== null) return
     const timer = window.setTimeout(() => {
       void save()
     }, autosaveDelay(saveFailures))
     return () => window.clearTimeout(timer)
-  }, [baseCanvas, dirty, edges, nodes, save, saveFailures, saving, conflicts.length])
+  }, [baseCanvas, dirty, edges, leavePrompt, nodes, save, saveFailures, saving, conflicts.length])
 
-  useLeaveGuard(dirty || saving || conflicts.length > 0 || pendingLocal !== null, () => {
-    if (!saving && conflicts.length === 0) void save()
+  useLeaveGuard(hasUnsavedWork, () => {
+    if (!saving && conflicts.length === 0 && leavePrompt === null) void save()
   })
+
+  const requestLeave = useCallback(async (action: () => void) => {
+    leaveActionRef.current = action
+    setLeavePrompt(null)
+    if (conflicts.length > 0 || pendingLocal !== null) {
+      leaveActionRef.current = null
+      setNotice('Choose Keep mine or Load latest before leaving.')
+      return
+    }
+    if (!hasUnsavedWork) {
+      leaveActionRef.current = null
+      action()
+      return
+    }
+    const outcome = await runSave()
+    if (outcome.kind === 'saved') {
+      leaveActionRef.current = null
+      action()
+      return
+    }
+    if (outcome.kind === 'conflict') {
+      leaveActionRef.current = null
+      setLeavePrompt(null)
+      setNotice('Choose Keep mine or Load latest before leaving.')
+      return
+    }
+    setLeavePrompt(outcome.reason)
+  }, [conflicts.length, hasUnsavedWork, pendingLocal, runSave])
+
+  const retryLeave = useCallback(async () => {
+    const action = leaveActionRef.current
+    if (!action) {
+      setLeavePrompt(null)
+      return
+    }
+    await requestLeave(action)
+  }, [requestLeave])
+
+  const discardAndLeave = useCallback(() => {
+    const action = leaveActionRef.current
+    leaveActionRef.current = null
+    setLeavePrompt(null)
+    setDirty(false)
+    setConflicts([])
+    setPendingLocal(null)
+    setNotice('')
+    setStatus('saved')
+    action?.()
+  }, [])
+
+  const stayOnCanvas = useCallback(() => {
+    leaveActionRef.current = null
+    setLeavePrompt(null)
+  }, [])
 
   async function renameCanvas(nextTitle: string) {
     setRenameBusy(true)
     setError('')
     try {
       let currentEtag = etagRef.current
-      if (dirty) {
+      if (hasUnsavedWork) {
         const saved = await save()
         if (!saved) return
         currentEtag = saved.etag
@@ -324,7 +389,7 @@ export function useCanvasDocument({
     setError('')
     try {
       // The download is the stored copy: save unsaved edits first so the file matches the screen.
-      if (dirty) {
+      if (hasUnsavedWork) {
         const saved = await save()
         if (!saved) return
       }
@@ -335,8 +400,7 @@ export function useCanvasDocument({
   }
 
   async function back() {
-    if (dirty) await save()
-    onBack()
+    await requestLeave(onBack)
   }
 
   async function reloadLatest() {
@@ -355,6 +419,8 @@ export function useCanvasDocument({
       setSuppressions(() => readValidationSuppressions(latest.canvas))
       setConflicts([])
       setPendingLocal(null)
+      setLeavePrompt(null)
+      leaveActionRef.current = null
       setDirty(false)
       setStatus('saved')
       setNotice('Loaded the latest saved canvas.')
@@ -383,6 +449,8 @@ export function useCanvasDocument({
     databaseTarget,
     changeDatabaseTarget,
     dirty,
+    saving,
+    hasUnsavedWork,
     status,
     retryScheduled,
     error,
@@ -390,8 +458,13 @@ export function useCanvasDocument({
     notice,
     setNotice,
     conflicts,
+    leavePrompt,
     markDirty,
     save,
+    leave: requestLeave,
+    retryLeave,
+    discardAndLeave,
+    stayOnCanvas,
     renameCanvas,
     download,
     back,

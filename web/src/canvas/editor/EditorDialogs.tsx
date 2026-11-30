@@ -8,6 +8,7 @@ import { DerivedViewsDialog } from './DerivedViewsDialog'
 import { KeyboardShortcutsDialog } from './KeyboardShortcutsDialog'
 import { NodeSizeDialog } from './NodeSizeDialog'
 import { ScreenshotDialog } from './ScreenshotDialog'
+import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { nodeDimensions, type CanvasFlowEdge, type CanvasFlowNode } from '../model/adapter'
 import type { CanvasCommand } from './commands'
 import type { LevelNumber, Ontology } from '@canvas/contract'
@@ -23,8 +24,12 @@ interface EditorDialogsProps {
   trail: Array<{ id: string; label: string }>
   commands: CanvasCommand[]
   conflicts: MergeConflict[]
+  leavePrompt: string | null
   onReloadLatest: () => void
   onKeepMine: () => void
+  onRetryLeave: () => void
+  onDiscardLeave: () => void
+  onStayOnCanvas: () => void
   graph: CanvasGraphState
   capture: CanvasCaptureState
   links: CanvasLinksState
@@ -52,8 +57,12 @@ export function EditorDialogs({
   trail,
   commands,
   conflicts,
+  leavePrompt,
   onReloadLatest,
   onKeepMine,
+  onRetryLeave,
+  onDiscardLeave,
+  onStayOnCanvas,
   graph,
   capture,
   links,
@@ -82,6 +91,15 @@ export function EditorDialogs({
           <button className="button" onClick={onReloadLatest}>Reload latest</button>
           <button className="button primary" onClick={onKeepMine}>Keep my version</button>
         </div>
+      )}
+
+      {leavePrompt && (
+        <UnsavedChangesDialog
+          reason={leavePrompt}
+          onTryAgain={onRetryLeave}
+          onDiscard={onDiscardLeave}
+          onStay={onStayOnCanvas}
+        />
       )}
 
       {graph.singleSelectedNode && graph.sizeDialogOpen && (

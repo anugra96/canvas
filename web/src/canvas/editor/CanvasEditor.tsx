@@ -278,7 +278,8 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     changeDistrictsEnabled,
     databaseTarget,
     changeDatabaseTarget,
-    dirty,
+    hasUnsavedWork,
+    leave,
     status,
     retryScheduled,
     error,
@@ -286,8 +287,12 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     notice,
     setNotice,
     conflicts,
+    leavePrompt,
     markDirty,
     save,
+    retryLeave,
+    discardAndLeave,
+    stayOnCanvas,
     renameCanvas,
     download,
     back,
@@ -349,8 +354,9 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
     documentId: document.id,
     profileId: profile.id,
     trail,
-    dirty,
+    hasUnsavedWork,
     save,
+    leave,
     onOpenLinkedCanvas,
     onOpenTrail,
     nodes,
@@ -1049,8 +1055,12 @@ function CanvasEditorInner({ client, document, onBack, trail, onOpenTrail, onOpe
             trail={trail}
             commands={commands}
             conflicts={conflicts}
+            leavePrompt={leavePrompt}
             onReloadLatest={() => void reloadLatest()}
             onKeepMine={() => void keepMine()}
+            onRetryLeave={() => void retryLeave()}
+            onDiscardLeave={discardAndLeave}
+            onStayOnCanvas={stayOnCanvas}
             graph={graph}
             capture={capture}
             links={links}

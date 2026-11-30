@@ -169,6 +169,39 @@ test('downloads unsaved edits instead of the last saved copy', async ({ page }) 
 })
 
 
+test('keeps an edit when leaving cannot save, then saves it on Try again', async ({ page }) => {
+  await page.goto('/')
+  await createCanvas(page, 'Leaving guard')
+  await addCanvasItem(page, 'Text card')
+  await page.locator('.node-text').dblclick()
+  await page.locator('.rich-editor-content').fill('Keep this edit')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.text-node')).toContainText('Keep this edit')
+
+  const saveRoute = '**/v1/canvases/*'
+  await page.route(saveRoute, async (route) => {
+    if (route.request().method() === 'PUT') await route.abort('failed')
+    else await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'All canvases' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Unsaved changes' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Stay' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.text-node')).toContainText('Keep this edit')
+
+  await page.getByRole('button', { name: 'All canvases' }).click()
+  await expect(dialog).toBeVisible()
+  await page.unroute(saveRoute)
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Canvases', exact: true })).toBeVisible()
+  await page.locator('.canvas-card').filter({ hasText: 'Leaving guard' })
+    .getByRole('button', { name: /^Open / })
+    .click()
+  await expect(page.locator('.text-node')).toContainText('Keep this edit')
+})
+
 test('creates a Systems canvas with typed cards and profile persistence', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Canvas type').selectOption('systems')
