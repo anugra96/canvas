@@ -148,9 +148,11 @@ authentication.
 ## Proof
 
 - Table-driven unit tests for the plan: each kind and runtime, each wiring row, each issue.
-- A payments-platform fixture canvas exports a `main.tf` that passes `terraform fmt -check` and
-  `terraform validate` (after `terraform init -backend=false`). Never `plan` or `apply`; no AWS
-  credentials.
+- `make terraform-validate` (`scripts/terraform-validate.ts`) runs `terraform fmt -check` and
+  `terraform validate` (after `terraform init -backend=false`) on the payments fixture `main.tf` and
+  on exports of fixed canvases: every wiring row from an ECS and a Lambda caller, ECS and Lambda
+  APIs, ECS and Lambda jobs with valid and blank schedules, a jobs-only canvas, and an empty canvas.
+  Never `plan` or `apply`; no AWS credentials (the script drops every `AWS_` variable).
 
 ## Phases
 
@@ -164,5 +166,11 @@ authentication.
 ## Open questions
 
 1. Network as input (proposed) or created by the export.
-2. Where CI gets Terraform and the AWS provider for `terraform validate` (proposed: `make verify`
-   runs it when `terraform` is installed; CI adds a setup step with a provider cache).
+2. Answered 2026-12-04: where CI gets Terraform and the AWS provider for `terraform validate`.
+   `make verify` runs `make terraform-validate` when `terraform` is on PATH and prints one skip line
+   when it is not. `scripts/terraform-validate.lock.hcl` pins `hashicorp/aws` (6.75.0, checksums for
+   `darwin_arm64` and `linux_amd64`); init uses `-lockfile=readonly` and the git-ignored cache
+   `.terraform-validate/plugin-cache`, so only the first run downloads the provider (about 150 MB).
+   Without a lock file every init downloaded the provider again. CI: a `hashicorp/setup-terraform`
+   step plus an `actions/cache` of that folder, keyed on the lock file, is proposed and waits for the
+   owner, because a cache miss downloads the provider.

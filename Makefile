@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: install dev api web test lint typecheck build clean e2e e2e-prod verify hooks deploy-local stack-up stack-down stack-logs
+.PHONY: install dev api web test lint typecheck build clean e2e e2e-prod verify terraform-validate hooks deploy-local stack-up stack-down stack-logs
 
 install:
 	npm install
@@ -32,7 +32,15 @@ e2e:
 e2e-prod: build
 	cd web && npx playwright test -c playwright.prod.config.ts
 
-verify: typecheck lint test build e2e e2e-prod
+verify: typecheck lint test terraform-validate build e2e e2e-prod
+
+# terraform fmt -check and validate on the AWS Terraform export; skipped when terraform is not installed.
+terraform-validate:
+	@if command -v terraform >/dev/null 2>&1; then \
+		npx tsx scripts/terraform-validate.ts; \
+	else \
+		echo "terraform-validate: skipped, terraform is not on PATH"; \
+	fi
 
 # Run make verify before every git push (once per clone).
 hooks:
