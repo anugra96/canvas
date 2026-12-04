@@ -48,6 +48,7 @@ export interface DeploymentResource {
   team?: string
   runtime?: DeploymentRuntime
   port?: number
+  url?: string
 }
 
 export type DeploymentWiringType =
@@ -156,6 +157,17 @@ function runtimeFor(fields: Record<string, string | number | null>): DeploymentR
   return runsOn === 'lambda' ? 'lambda' : 'ecs_fargate'
 }
 
+function httpUrlFor(fields: Record<string, string | number | null>): string | undefined {
+  const value = fields.url == null ? '' : String(fields.url).trim()
+  if (!value) return undefined
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function teamFor(
   node: CanvasNode,
   nodesById: Map<string, CanvasNode>,
@@ -259,7 +271,8 @@ export function buildDeploymentPlan(
     }
 
     if (kind === 'external') {
-      resources.push({ ...base, type: 'external' })
+      const url = httpUrlFor(fieldsOf(node))
+      resources.push({ ...base, type: 'external', ...(url ? { url } : {}) })
       continue
     }
 

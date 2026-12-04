@@ -169,6 +169,27 @@ describe('Terraform export', () => {
     expect(listed.sort()).toEqual(required.sort())
   })
 
+  it('defaults an external URL from the card when it is http(s) and lists only the others', () => {
+    const output = exportTerraform({
+      nodes: [
+        system('caller', 'service', 'Checkout API'),
+        system('stripe', 'external', 'Stripe', { url: ' https://api.stripe.com ' }),
+        system('legacy', 'external', 'Legacy', { url: 'ftp://legacy.example.com' }),
+      ],
+      edges: [
+        edge('stripe-line', 'caller', 'stripe'),
+        edge('legacy-line', 'caller', 'legacy'),
+      ],
+    }, { title: 'Payments platform' })
+    const header = output.slice(0, output.indexOf('\n\n')).split('\n')
+    const variable = variableBlock(output, 'stripe_url')
+
+    expect(variable).toMatch(/default\s+= "https:\/\/api\.stripe\.com"/)
+    expect(variableBlock(output, 'legacy_url')).not.toMatch(/default\s+=/)
+    expect(header).toContain('#   legacy_url')
+    expect(header).not.toContain('#   stripe_url')
+  })
+
   const apiCanvasChecks: Array<{ name: string; check: (output: string) => void }> = [
     {
       name: 'a namespace and one Cloud Map service for only the called ECS service',
@@ -187,7 +208,11 @@ describe('Terraform export', () => {
     {
       name: 'service registries and a Cloud Map B_URL only for the called ECS service',
       check: (output) => {
-        expect(resourceBlock(output, 'aws_ecs_service', 'billing_service')).toContain('service_registries {')
+        const billing = resourceBlock(output, 'aws_ecs_service', 'billing_service')
+        expect(billing).toContain('service_registries {')
+        expect(billing).toMatch(/registry_arn\s+= aws_service_discovery_service\.billing_service\.arn/)
+        expect(billing).not.toContain('container_name')
+        expect(billing).not.toContain('container_port')
         expect(resourceBlock(output, 'aws_ecs_service', 'idle_service')).not.toContain('service_registries')
         expect(resourceBlock(output, 'aws_ecs_service', 'orders_service')).not.toContain('service_registries')
         expect(resourceBlock(output, 'aws_ecs_task_definition', 'orders_service')).toContain(
@@ -267,6 +292,20 @@ describe('Terraform export', () => {
         expect(stage).toMatch(/name\s+= "\$default"/)
         expect(stage).toMatch(/auto_deploy\s+= true/)
         expect(stage).toMatch(/destination_arn\s+= aws_cloudwatch_log_group\.public_api_access\.arn/)
+        const logFormat: Array<[string, string]> = [
+          ['requestId', '$context.requestId'],
+          ['ip', '$context.identity.sourceIp'],
+          ['requestTime', '$context.requestTime'],
+          ['httpMethod', '$context.httpMethod'],
+          ['routeKey', '$context.routeKey'],
+          ['status', '$context.status'],
+          ['protocol', '$context.protocol'],
+          ['responseLength', '$context.responseLength'],
+          ['integrationErrorMessage', '$context.integrationErrorMessage'],
+        ]
+        for (const [key, value] of logFormat) {
+          expect(stage).toMatch(new RegExp(`${key}\\s+= "${value.replaceAll('$', '\\$')}"`))
+        }
         expect(stage).toMatch(/throttling_burst_limit\s+= 100/)
         expect(stage).toMatch(/throttling_rate_limit\s+= 50/)
         const logGroup = resourceBlock(output, 'aws_cloudwatch_log_group', 'public_api_access')

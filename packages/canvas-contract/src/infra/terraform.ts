@@ -393,8 +393,6 @@ function containerResources(
         ? block(1, 'service_registries', [
           attributes(2, [
             ['registry_arn', expr(`aws_service_discovery_service.${resource_.name}.arn`)],
-            ['container_name', str(resource_.name)],
-            ['container_port', raw(String(resource_.port ?? DEPLOYMENT_CONTAINER_PORT))],
           ]),
         ])
         : undefined,
@@ -585,7 +583,17 @@ function lambdaHttpApiResources(resource_: DeploymentResource): string[] {
       block(1, 'access_log_settings', [
         attributes(2, [
           ['destination_arn', expr(`aws_cloudwatch_log_group.${name}_access.arn`)],
-          ['format', call('jsonencode', obj([['requestId', str('$context.requestId')]]))],
+          ['format', call('jsonencode', obj([
+            ['requestId', str('$context.requestId')],
+            ['ip', str('$context.identity.sourceIp')],
+            ['requestTime', str('$context.requestTime')],
+            ['httpMethod', str('$context.httpMethod')],
+            ['routeKey', str('$context.routeKey')],
+            ['status', str('$context.status')],
+            ['protocol', str('$context.protocol')],
+            ['responseLength', str('$context.responseLength')],
+            ['integrationErrorMessage', str('$context.integrationErrorMessage')],
+          ]))],
         ]),
       ]),
       block(1, 'default_route_settings', [
@@ -929,7 +937,7 @@ export function exportTerraform(
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container' || resource_.type === 'lambda') {
       requiredInputs.push(`${resource_.name}_image`)
-    } else if (resource_.type === 'external') {
+    } else if (resource_.type === 'external' && !resource_.url) {
       requiredInputs.push(`${resource_.name}_url`)
     }
   }
@@ -979,6 +987,7 @@ export function exportTerraform(
         `${resource_.name}_url`,
         `URL for the ${resource_.cardName} external dependency.`,
         'string',
+        resource_.url,
       ))
     }
   }
