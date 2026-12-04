@@ -102,7 +102,6 @@ export const PROFILE_ISSUE_CODES = [
   'sqlite_postgres_only',
   'aws_not_exported',
   'aws_queue_no_consumer',
-  'aws_public_entry_missing',
   'aws_name_collision',
   'aws_name_too_long',
   'aws_database_engine',

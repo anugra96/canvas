@@ -56,10 +56,10 @@ describe('deployment resource mapping', () => {
     issue?: string
   }> = [
     { kind: 'service', type: 'container', runtime: 'ecs_fargate' },
-    { kind: 'api', type: 'container', runtime: 'ecs_fargate', issue: 'aws_public_entry_missing' },
+    { kind: 'api', type: 'container', runtime: 'ecs_fargate' },
     { kind: 'worker', type: 'container', runtime: 'ecs_fargate' },
     { kind: 'service', runsOn: 'lambda', type: 'lambda', runtime: 'lambda' },
-    { kind: 'api', runsOn: 'lambda', type: 'lambda', runtime: 'lambda', issue: 'aws_public_entry_missing' },
+    { kind: 'api', runsOn: 'lambda', type: 'lambda', runtime: 'lambda' },
     { kind: 'worker', runsOn: 'lambda', type: 'lambda', runtime: 'lambda' },
     { kind: 'database', type: 'database' },
     { kind: 'queue', type: 'queue', issue: 'aws_queue_no_consumer' },
@@ -326,21 +326,16 @@ describe('deployment plan issues', () => {
     expect(result.issues).toEqual([])
   })
 
-  it('warns for every api card because Phase 1 has no public entry', () => {
+  it('does not warn for an api card because the export adds public entry', () => {
     const result = plan({
       nodes: [
         system('api', 'api', 'Public API'),
-        system('service', 'service', 'Billing'),
+        system('lambda-api', 'api', 'Lambda API', { runsOn: 'lambda' }),
       ],
       edges: [],
     }, title)
 
-    expect(result.issues).toContainEqual(expect.objectContaining({
-      code: 'aws_public_entry_missing',
-      severity: 'warning',
-      nodeId: 'api',
-    }))
-    expect(result.issues.some((issue) => issue.nodeId === 'service')).toBe(false)
+    expect(result.issues).toEqual([])
   })
 
   it('reports a name collision as an error and leaves both cards out', () => {

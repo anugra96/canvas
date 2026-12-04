@@ -114,13 +114,14 @@ database has two or more users. It is a warning, not an error.
    `combobox "Runs on"`: `ECS Fargate` (`ecs_fargate`, the default) or
    `Lambda` (`lambda`). Other kinds and canvases without AWS hide it.
 3. `Review` adds an `AWS` category from the same deployment plan as the export:
-   `Not exported to AWS`, `Queue has no consumer`, `API has no public entry`,
-   `AWS name collision`, `AWS name too long`, and `Database engine not
-   PostgreSQL`. The checklist gains `No AWS errors`.
+   `Not exported to AWS`, `Queue has no consumer`, `AWS name collision`, `AWS
+   name too long`, and `Database engine not PostgreSQL`. The checklist gains
+   `No AWS errors`.
 4. `Export` → `button "Download Terraform (AWS)"` writes `<title>.tf` (the
    `main.tf` content). The header lists the inputs to set first: the VPC,
-   subnets, container images, and HTTPS certificates. Without a platform the
-   row shows `button "Choose AWS in Settings"`.
+   subnets, container images, and HTTPS certificates. API cards get a public
+   entry: a load balancer for ECS or API Gateway for Lambda. Without a platform
+   the row shows `button "Choose AWS in Settings"`.
 
 ## 6. Finish
 

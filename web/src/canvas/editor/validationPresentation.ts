@@ -242,10 +242,6 @@ const ISSUE_COPY: Record<CanvasProfileIssue['code'], { label: string; why: strin
     label: 'Queue has no consumer',
     why: 'Add a worker that uses this queue.',
   },
-  aws_public_entry_missing: {
-    label: 'API has no public entry',
-    why: 'Phase 1 exports no public load balancer.',
-  },
   aws_name_collision: {
     label: 'AWS name collision',
     why: 'Rename one card so their Terraform names differ.',

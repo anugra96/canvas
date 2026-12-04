@@ -150,7 +150,6 @@ describe('AWS review presentation', () => {
   const AWS_CODES: Array<[CanvasProfileIssue['code'], string]> = [
     ['aws_not_exported', 'Not exported to AWS'],
     ['aws_queue_no_consumer', 'Queue has no consumer'],
-    ['aws_public_entry_missing', 'API has no public entry'],
     ['aws_name_collision', 'AWS name collision'],
     ['aws_name_too_long', 'AWS name too long'],
     ['aws_database_engine', 'Database engine not PostgreSQL'],

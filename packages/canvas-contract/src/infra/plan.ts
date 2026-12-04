@@ -71,7 +71,6 @@ export interface DeploymentWiring {
 export const DEPLOYMENT_ISSUE_CODES = [
   'aws_not_exported',
   'aws_queue_no_consumer',
-  'aws_public_entry_missing',
   'aws_name_collision',
   'aws_name_too_long',
   'aws_database_engine',
@@ -224,14 +223,6 @@ export function buildDeploymentPlan(
         runtime,
         ...(kind === 'service' || kind === 'api' ? { port: DEPLOYMENT_CONTAINER_PORT } : {}),
       })
-      if (kind === 'api') {
-        issues.push(issue(
-          'aws_public_entry_missing',
-          'warning',
-          `API "${cardName}" has no public entry in Phase 1; the Terraform creates no load balancer.`,
-          node.id,
-        ))
-      }
       continue
     }
 

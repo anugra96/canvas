@@ -59,6 +59,13 @@ function variableBlock(output: string, name: string): string {
   return output.slice(start, end)
 }
 
+function outputBlock(output: string, name: string): string {
+  const start = output.indexOf(`output "${name}" {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const end = output.indexOf('\n}\n', start)
+  return output.slice(start, end)
+}
+
 function networkingCanvas(): JsonCanvas {
   return {
     nodes: [
@@ -162,24 +169,135 @@ describe('Terraform export', () => {
     expect(listed.sort()).toEqual(required.sort())
   })
 
-  it('publishes only called ECS services through service discovery', () => {
-    const output = exportTerraform(apiCanvas(), { title: 'Payments platform' })
+  const apiCanvasChecks: Array<{ name: string; check: (output: string) => void }> = [
+    {
+      name: 'a namespace and one Cloud Map service for only the called ECS service',
+      check: (output) => {
+        expect([...output.matchAll(/resource "aws_service_discovery_private_dns_namespace" "main"/g)])
+          .toHaveLength(1)
+        expect(resourceBlock(output, 'aws_service_discovery_private_dns_namespace', 'main'))
+          .toMatch(/name\s+= "\$\{var\.name_prefix\}\.internal"/)
+        expect([...output.matchAll(/resource "aws_service_discovery_service"/g)]).toHaveLength(1)
+        expect(output).toContain('resource "aws_service_discovery_service" "billing_service"')
+        expect(output).not.toContain('resource "aws_service_discovery_service" "idle_service"')
+        expect(resourceBlock(output, 'aws_service_discovery_service', 'billing_service'))
+          .toMatch(/name\s+= "billing-service"/)
+      },
+    },
+    {
+      name: 'service registries and a Cloud Map B_URL only for the called ECS service',
+      check: (output) => {
+        expect(resourceBlock(output, 'aws_ecs_service', 'billing_service')).toContain('service_registries {')
+        expect(resourceBlock(output, 'aws_ecs_service', 'idle_service')).not.toContain('service_registries')
+        expect(resourceBlock(output, 'aws_ecs_service', 'orders_service')).not.toContain('service_registries')
+        expect(resourceBlock(output, 'aws_ecs_task_definition', 'orders_service')).toContain(
+          '"http://${aws_service_discovery_service.billing_service.name}.${aws_service_discovery_private_dns_namespace.main.name}:8080"',
+        )
+      },
+    },
+    {
+      name: 'an ALB with a load balancer security group and a target group',
+      check: (output) => {
+        const alb = resourceBlock(output, 'aws_lb', 'checkout_api_alb')
+        expect(alb).toMatch(/load_balancer_type\s+= "application"/)
+        expect(alb).toMatch(/drop_invalid_header_fields\s+= true/)
+        expect(alb).toMatch(/subnets\s+= var\.public_subnet_ids/)
+        expect(alb).toMatch(/security_groups\s+= \[aws_security_group\.checkout_api_alb\.id\]/)
+        expect(alb).not.toMatch(/^\s+name\s+=/m)
+        expect(alb).toContain('Name = "${var.name_prefix}-checkout-api"')
+        const securityGroup = resourceBlock(output, 'aws_security_group', 'checkout_api_alb')
+        expect(securityGroup).toMatch(/name\s+= "\$\{var\.name_prefix\}-checkout-api-alb"/)
+        expect(securityGroup).toMatch(/from_port\s+= 443/)
+        expect(securityGroup).toMatch(/from_port\s+= 80/)
+        expect(securityGroup).toContain('cidr_blocks = ["0.0.0.0/0"]')
+        const targetGroup = resourceBlock(output, 'aws_lb_target_group', 'checkout_api_tg')
+        expect(targetGroup).toMatch(/port\s+= 8080/)
+        expect(targetGroup).toMatch(/target_type\s+= "ip"/)
+        expect(targetGroup).toMatch(/path\s+= var\.checkout_api_health_check_path/)
+        expect(targetGroup).toMatch(/matcher\s+= "200-399"/)
+        expect(targetGroup).not.toMatch(/^\s+name\s+=/m)
+        expect(targetGroup).toContain('Name = "${var.name_prefix}-checkout-api-tg"')
+      },
+    },
+    {
+      name: 'HTTPS and HTTP redirect listeners',
+      check: (output) => {
+        const https = resourceBlock(output, 'aws_lb_listener', 'checkout_api_https')
+        expect(https).toMatch(/port\s+= 443/)
+        expect(https).toMatch(/protocol\s+= "HTTPS"/)
+        expect(https).toMatch(/ssl_policy\s+= "ELBSecurityPolicy-TLS13-1-2-2021-06"/)
+        expect(https).toMatch(/certificate_arn\s+= var\.checkout_api_certificate_arn/)
+        expect(https).toMatch(/target_group_arn\s+= aws_lb_target_group\.checkout_api_tg\.arn/)
+        const http = resourceBlock(output, 'aws_lb_listener', 'checkout_api_http')
+        expect(http).toMatch(/port\s+= 80/)
+        expect(http).toMatch(/protocol\s+= "HTTP"/)
+        expect(http).toMatch(/status_code\s+= "HTTP_301"/)
+      },
+    },
+    {
+      name: 'load balancer wiring and ingress on the ECS API service',
+      check: (output) => {
+        const service = resourceBlock(output, 'aws_ecs_service', 'checkout_api')
+        expect(service).toContain('load_balancer {')
+        expect(service).toMatch(/target_group_arn\s+= aws_lb_target_group\.checkout_api_tg\.arn/)
+        expect(service).toMatch(/container_name\s+= "checkout_api"/)
+        expect(service).toMatch(/container_port\s+= 8080/)
+        expect(service).toMatch(/health_check_grace_period_seconds\s+= 60/)
+        expect(service).toMatch(/depends_on\s+= \[aws_lb_listener\.checkout_api_https\]/)
+        const ingress = resourceBlock(output, 'aws_vpc_security_group_ingress_rule', 'checkout_api_from_alb')
+        expect(ingress).toMatch(/security_group_id\s+= aws_security_group\.checkout_api\.id/)
+        expect(ingress).toMatch(/referenced_security_group_id\s+= aws_security_group\.checkout_api_alb\.id/)
+        expect(ingress).toMatch(/from_port\s+= 8080/)
+      },
+    },
+    {
+      name: 'an API Gateway HTTP API for the Lambda API',
+      check: (output) => {
+        const api = resourceBlock(output, 'aws_apigatewayv2_api', 'public_api')
+        expect(api).toMatch(/name\s+= "\$\{var\.name_prefix\}-public-api"/)
+        expect(api).toMatch(/protocol_type\s+= "HTTP"/)
+        const integration = resourceBlock(output, 'aws_apigatewayv2_integration', 'public_api')
+        expect(integration).toMatch(/integration_type\s+= "AWS_PROXY"/)
+        expect(integration).toMatch(/integration_uri\s+= aws_lambda_function\.public_api\.invoke_arn/)
+        expect(integration).toMatch(/payload_format_version\s+= "2.0"/)
+        const route = resourceBlock(output, 'aws_apigatewayv2_route', 'public_api')
+        expect(route).toMatch(/route_key\s+= "\$default"/)
+        expect(route).toContain('target    = "integrations/${aws_apigatewayv2_integration.public_api.id}"')
+        const stage = resourceBlock(output, 'aws_apigatewayv2_stage', 'public_api')
+        expect(stage).toMatch(/name\s+= "\$default"/)
+        expect(stage).toMatch(/auto_deploy\s+= true/)
+        expect(stage).toMatch(/destination_arn\s+= aws_cloudwatch_log_group\.public_api_access\.arn/)
+        expect(stage).toMatch(/throttling_burst_limit\s+= 100/)
+        expect(stage).toMatch(/throttling_rate_limit\s+= 50/)
+        const logGroup = resourceBlock(output, 'aws_cloudwatch_log_group', 'public_api_access')
+        expect(logGroup).toContain('name              = "/aws/apigateway/${var.name_prefix}-public-api"')
+        expect(logGroup).toMatch(/retention_in_days\s+= 14/)
+        const permission = resourceBlock(output, 'aws_lambda_permission', 'public_api_api')
+        expect(permission).toMatch(/principal\s+= "apigateway\.amazonaws\.com"/)
+        expect(permission).toContain('source_arn    = "${aws_apigatewayv2_api.public_api.execution_arn}/*/*"')
+      },
+    },
+    {
+      name: 'public subnets only for an ECS API and both URL outputs',
+      check: (output) => {
+        expect(variableBlock(output, 'public_subnet_ids')).toMatch(/type\s+= list\(string\)/)
+        const lambdaOnly = exportTerraform({
+          nodes: [system('lambda-api', 'api', 'Public API', { runsOn: 'lambda' })],
+          edges: [],
+        }, { title: 'Payments platform' })
+        expect(lambdaOnly).not.toContain('variable "public_subnet_ids"')
+        expect(variableBlock(output, 'checkout_api_certificate_arn')).not.toMatch(/default\s+=/)
+        expect(variableBlock(output, 'checkout_api_health_check_path')).toMatch(/default\s+= "\/health"/)
+        expect(outputBlock(output, 'checkout_api_url'))
+          .toContain('value       = "https://${aws_lb.checkout_api_alb.dns_name}"')
+        expect(outputBlock(output, 'public_api_url'))
+          .toContain('value       = aws_apigatewayv2_stage.public_api.invoke_url')
+      },
+    },
+  ]
 
-    expect([...output.matchAll(/resource "aws_service_discovery_private_dns_namespace" "main"/g)])
-      .toHaveLength(1)
-    expect(resourceBlock(output, 'aws_service_discovery_private_dns_namespace', 'main'))
-      .toMatch(/name\s+= "\$\{var\.name_prefix\}\.internal"/)
-    expect([...output.matchAll(/resource "aws_service_discovery_service"/g)]).toHaveLength(1)
-    expect(output).toContain('resource "aws_service_discovery_service" "billing_service"')
-    expect(output).not.toContain('resource "aws_service_discovery_service" "idle_service"')
-    expect(resourceBlock(output, 'aws_service_discovery_service', 'billing_service'))
-      .toMatch(/name\s+= "billing-service"/)
-    expect(resourceBlock(output, 'aws_ecs_service', 'billing_service')).toContain('service_registries {')
-    expect(resourceBlock(output, 'aws_ecs_service', 'idle_service')).not.toContain('service_registries')
-    expect(resourceBlock(output, 'aws_ecs_service', 'orders_service')).not.toContain('service_registries')
-    expect(resourceBlock(output, 'aws_ecs_task_definition', 'orders_service')).toContain(
-      '"http://${aws_service_discovery_service.billing_service.name}.${aws_service_discovery_private_dns_namespace.main.name}:8080"',
-    )
+  it.each(apiCanvasChecks)('writes $name', ({ check }) => {
+    check(exportTerraform(apiCanvas(), { title: 'Payments platform' }))
   })
 
   it('wires Lambda networking, invocation, and ingress only where needed', () => {

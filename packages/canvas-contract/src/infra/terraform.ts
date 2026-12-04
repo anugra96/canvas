@@ -184,6 +184,15 @@ function tagsValue(resource?: DeploymentResource): HclValue {
   return expr(`merge(local.tags, { ${entries.join(', ')} })`)
 }
 
+function namedTagsValue(resource_: DeploymentResource, suffix = ''): HclValue {
+  const entries = [
+    `Name = "\${var.name_prefix}-${dashed(resource_.name)}${suffix}"`,
+    `System = ${quote(resource_.cardName)}`,
+  ]
+  if (resource_.team) entries.push(`Team = ${quote(resource_.team)}`)
+  return expr(`merge(local.tags, { ${entries.join(', ')} })`)
+}
+
 function assumeRolePolicy(service: string): HclValue {
   return call('jsonencode', obj([
     ['Version', str('2012-10-17')],
@@ -389,6 +398,21 @@ function containerResources(
           ]),
         ])
         : undefined,
+      resource_.kind === 'api'
+        ? block(1, 'load_balancer', [
+          attributes(2, [
+            ['target_group_arn', expr(`aws_lb_target_group.${resource_.name}_tg.arn`)],
+            ['container_name', str(resource_.name)],
+            ['container_port', raw(String(resource_.port ?? DEPLOYMENT_CONTAINER_PORT))],
+          ]),
+        ])
+        : undefined,
+      resource_.kind === 'api'
+        ? attributes(1, [
+          ['health_check_grace_period_seconds', raw('60')],
+          ['depends_on', list([expr(`aws_lb_listener.${resource_.name}_https`)], true)],
+        ])
+        : undefined,
       attributes(1, [['tags', tagsValue(resource_)]]),
     ]),
   ]
@@ -422,6 +446,166 @@ function serviceDiscoveryServiceBlock(resource_: DeploymentResource): string {
     ]),
     attributes(1, [['tags', tagsValue(resource_)]]),
   ])
+}
+
+function loadBalancerSecurityGroupBlock(resource_: DeploymentResource): string {
+  return resource('aws_security_group', `${resource_.name}_alb`, [
+    attributes(1, [
+      ['name', prefixedName(`${dashed(resource_.name)}-alb`)],
+      ['description', str(`Load balancer security group for ${resource_.cardName}.`)],
+      ['vpc_id', expr('var.vpc_id')],
+    ]),
+    block(1, 'ingress', [
+      attributes(2, [
+        ['from_port', raw('443')],
+        ['to_port', raw('443')],
+        ['protocol', str('tcp')],
+        ['cidr_blocks', list([str('0.0.0.0/0')], true)],
+      ]),
+    ]),
+    block(1, 'ingress', [
+      attributes(2, [
+        ['from_port', raw('80')],
+        ['to_port', raw('80')],
+        ['protocol', str('tcp')],
+        ['cidr_blocks', list([str('0.0.0.0/0')], true)],
+      ]),
+    ]),
+    block(1, 'egress', [
+      attributes(2, [
+        ['from_port', raw('0')],
+        ['to_port', raw('0')],
+        ['protocol', str('-1')],
+        ['cidr_blocks', list([str('0.0.0.0/0')], true)],
+      ]),
+    ]),
+    attributes(1, [['tags', tagsValue(resource_)]]),
+  ])
+}
+
+function loadBalancerResources(resource_: DeploymentResource): string[] {
+  const port = resource_.port ?? DEPLOYMENT_CONTAINER_PORT
+  return [
+    loadBalancerSecurityGroupBlock(resource_),
+    resource('aws_lb', `${resource_.name}_alb`, [
+      attributes(1, [
+        ['load_balancer_type', str('application')],
+        ['security_groups', list([expr(`aws_security_group.${resource_.name}_alb.id`)], true)],
+        ['subnets', expr('var.public_subnet_ids')],
+        ['drop_invalid_header_fields', raw('true')],
+      ]),
+      attributes(1, [['tags', namedTagsValue(resource_)]]),
+    ]),
+    resource('aws_lb_target_group', `${resource_.name}_tg`, [
+      attributes(1, [
+        ['port', raw(String(port))],
+        ['protocol', str('HTTP')],
+        ['target_type', str('ip')],
+        ['vpc_id', expr('var.vpc_id')],
+      ]),
+      block(1, 'health_check', [
+        attributes(2, [
+          ['path', expr(`var.${resource_.name}_health_check_path`)],
+          ['matcher', str('200-399')],
+        ]),
+      ]),
+      attributes(1, [['tags', namedTagsValue(resource_, '-tg')]]),
+    ]),
+    resource('aws_lb_listener', `${resource_.name}_https`, [
+      attributes(1, [
+        ['load_balancer_arn', expr(`aws_lb.${resource_.name}_alb.arn`)],
+        ['port', raw('443')],
+        ['protocol', str('HTTPS')],
+        ['ssl_policy', str('ELBSecurityPolicy-TLS13-1-2-2021-06')],
+        ['certificate_arn', expr(`var.${resource_.name}_certificate_arn`)],
+      ]),
+      block(1, 'default_action', [
+        attributes(2, [
+          ['type', str('forward')],
+          ['target_group_arn', expr(`aws_lb_target_group.${resource_.name}_tg.arn`)],
+        ]),
+      ]),
+    ]),
+    resource('aws_lb_listener', `${resource_.name}_http`, [
+      attributes(1, [
+        ['load_balancer_arn', expr(`aws_lb.${resource_.name}_alb.arn`)],
+        ['port', raw('80')],
+        ['protocol', str('HTTP')],
+      ]),
+      block(1, 'default_action', [
+        attributes(2, [['type', str('redirect')]]),
+        block(2, 'redirect', [
+          attributes(3, [
+            ['port', str('443')],
+            ['protocol', str('HTTPS')],
+            ['status_code', str('HTTP_301')],
+          ]),
+        ]),
+      ]),
+    ]),
+  ]
+}
+
+function lambdaHttpApiResources(resource_: DeploymentResource): string[] {
+  const name = resource_.name
+  return [
+    logGroupBlock(
+      `${name}_access`,
+      expr(`"/aws/apigateway/\${var.name_prefix}-${dashed(name)}"`),
+      resource_,
+    ),
+    resource('aws_apigatewayv2_api', name, [
+      attributes(1, [
+        ['name', prefixedName(dashed(name))],
+        ['protocol_type', str('HTTP')],
+      ]),
+      attributes(1, [['tags', tagsValue(resource_)]]),
+    ]),
+    resource('aws_apigatewayv2_integration', name, [
+      attributes(1, [
+        ['api_id', expr(`aws_apigatewayv2_api.${name}.id`)],
+        ['integration_type', str('AWS_PROXY')],
+        ['integration_uri', expr(`aws_lambda_function.${name}.invoke_arn`)],
+        ['payload_format_version', str('2.0')],
+      ]),
+    ]),
+    resource('aws_apigatewayv2_route', name, [
+      attributes(1, [
+        ['api_id', expr(`aws_apigatewayv2_api.${name}.id`)],
+        ['route_key', str('$default')],
+        ['target', expr(`"integrations/\${aws_apigatewayv2_integration.${name}.id}"`)],
+      ]),
+    ]),
+    resource('aws_apigatewayv2_stage', name, [
+      attributes(1, [
+        ['api_id', expr(`aws_apigatewayv2_api.${name}.id`)],
+        ['name', str('$default')],
+        ['auto_deploy', raw('true')],
+      ]),
+      block(1, 'access_log_settings', [
+        attributes(2, [
+          ['destination_arn', expr(`aws_cloudwatch_log_group.${name}_access.arn`)],
+          ['format', call('jsonencode', obj([['requestId', str('$context.requestId')]]))],
+        ]),
+      ]),
+      block(1, 'default_route_settings', [
+        attributes(2, [
+          ['throttling_burst_limit', raw('100')],
+          ['throttling_rate_limit', raw('50')],
+        ]),
+      ]),
+      attributes(1, [['tags', tagsValue(resource_)]]),
+    ]),
+    resource('aws_lambda_permission', `${name}_api`, [
+      attributes(1, [
+        ['statement_id', str('AllowAPIGatewayInvoke')],
+        ['action', str('lambda:InvokeFunction')],
+        ['function_name', expr(`aws_lambda_function.${name}.function_name`)],
+        ['principal', str('apigateway.amazonaws.com')],
+        ['source_arn', expr(`"\${aws_apigatewayv2_api.${name}.execution_arn}/*/*"`)],
+      ]),
+    ]),
+  ]
 }
 
 function lambdaNeedsVpc(name: string, plan: DeploymentPlan): boolean {
@@ -688,6 +872,20 @@ function ingressBlocks(
       ]),
     ]))
   }
+  for (const api of plan.resources) {
+    if (api.type !== 'container' || api.kind !== 'api') continue
+    const port = api.port ?? DEPLOYMENT_CONTAINER_PORT
+    blocks.push(resource('aws_vpc_security_group_ingress_rule', `${api.name}_from_alb`, [
+      attributes(1, [
+        ['security_group_id', expr(`aws_security_group.${api.name}.id`)],
+        ['referenced_security_group_id', expr(`aws_security_group.${api.name}_alb.id`)],
+        ['from_port', raw(String(port))],
+        ['to_port', raw(String(port))],
+        ['ip_protocol', str('tcp')],
+        ['description', str(`Load balancer to ${api.cardName}`)],
+      ]),
+    ]))
+  }
   return blocks
 }
 
@@ -720,7 +918,14 @@ export function exportTerraform(
   const byName = new Map(plan.resources.map((resource_) => [resource_.name, resource_]))
   const sections: string[] = []
 
+  const ecsApis = plan.resources.filter((resource_) => (
+    resource_.type === 'container' && resource_.kind === 'api'
+  ))
+  const lambdaApis = plan.resources.filter((resource_) => (
+    resource_.type === 'lambda' && resource_.kind === 'api'
+  ))
   const requiredInputs = ['vpc_id', 'private_subnet_ids']
+  if (ecsApis.length > 0) requiredInputs.push('public_subnet_ids')
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container' || resource_.type === 'lambda') {
       requiredInputs.push(`${resource_.name}_image`)
@@ -728,6 +933,7 @@ export function exportTerraform(
       requiredInputs.push(`${resource_.name}_url`)
     }
   }
+  for (const api of ecsApis) requiredInputs.push(`${api.name}_certificate_arn`)
 
   sections.push(inputsHeader(requiredInputs))
   sections.push(block(0, 'terraform', [
@@ -754,6 +960,13 @@ export function exportTerraform(
     'Private subnets for ECS tasks, databases, and VPC Lambdas. They need outbound access to AWS APIs (a NAT gateway or VPC endpoints) for SQS, S3, Secrets Manager, and ECR.',
     'list(string)',
   ))
+  if (ecsApis.length > 0) {
+    sections.push(variable(
+      'public_subnet_ids',
+      'Public subnets for internet-facing load balancers.',
+      'list(string)',
+    ))
+  }
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container' || resource_.type === 'lambda') {
       sections.push(variable(
@@ -768,6 +981,20 @@ export function exportTerraform(
         'string',
       ))
     }
+  }
+
+  for (const api of ecsApis) {
+    sections.push(variable(
+      `${api.name}_certificate_arn`,
+      `HTTPS certificate ARN for ${api.cardName}.`,
+      'string',
+    ))
+    sections.push(variable(
+      `${api.name}_health_check_path`,
+      `Health check path for ${api.cardName}.`,
+      'string',
+      '/health',
+    ))
   }
 
   sections.push(block(0, 'locals', [
@@ -821,6 +1048,9 @@ export function exportTerraform(
     }
   }
 
+  for (const api of ecsApis) sections.push(...loadBalancerResources(api))
+  for (const api of lambdaApis) sections.push(...lambdaHttpApiResources(api))
+
   sections.push(...ingressBlocks(plan, byName))
   for (const resource_ of plan.resources) {
     if (resource_.type !== 'container' && resource_.type !== 'lambda') continue
@@ -864,6 +1094,20 @@ export function exportTerraform(
       `${resource_.name}_ecr_repository_url`,
       `ECR repository URL for ${resource_.cardName}.`,
       expr(`aws_ecr_repository.${resource_.name}.repository_url`),
+    ))
+  }
+  for (const api of ecsApis) {
+    sections.push(output(
+      `${api.name}_url`,
+      `Public URL for ${api.cardName}.`,
+      expr(`"https://\${aws_lb.${api.name}_alb.dns_name}"`),
+    ))
+  }
+  for (const api of lambdaApis) {
+    sections.push(output(
+      `${api.name}_url`,
+      `Public URL for ${api.cardName}.`,
+      expr(`aws_apigatewayv2_stage.${api.name}.invoke_url`),
     ))
   }
 

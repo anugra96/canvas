@@ -1,10 +1,12 @@
 # Set these before terraform apply:
 #   vpc_id
 #   private_subnet_ids
+#   public_subnet_ids
 #   checkout_api_image
 #   billing_service_image
 #   queue_worker_image
 #   stripe_url
+#   checkout_api_certificate_arn
 
 terraform {
   required_providers {
@@ -46,6 +48,11 @@ variable "private_subnet_ids" {
   type        = list(string)
 }
 
+variable "public_subnet_ids" {
+  description = "Public subnets for internet-facing load balancers."
+  type        = list(string)
+}
+
 variable "checkout_api_image" {
   description = "Container image for Checkout API."
   type        = string
@@ -64,6 +71,17 @@ variable "queue_worker_image" {
 variable "stripe_url" {
   description = "URL for the Stripe external dependency."
   type        = string
+}
+
+variable "checkout_api_certificate_arn" {
+  description = "HTTPS certificate ARN for Checkout API."
+  type        = string
+}
+
+variable "checkout_api_health_check_path" {
+  description = "Health check path for Checkout API."
+  type        = string
+  default     = "/health"
 }
 
 locals {
@@ -207,6 +225,15 @@ resource "aws_ecs_service" "checkout_api" {
     security_groups  = [aws_security_group.checkout_api.id]
     assign_public_ip = false
   }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.checkout_api_tg.arn
+    container_name   = "checkout_api"
+    container_port   = 8080
+  }
+
+  health_check_grace_period_seconds = 60
+  depends_on                        = [aws_lb_listener.checkout_api_https]
 
   tags = merge(local.tags, { System = "Checkout API" })
 }
@@ -519,6 +546,87 @@ resource "aws_s3_bucket_versioning" "receipts_bucket" {
   }
 }
 
+resource "aws_security_group" "checkout_api_alb" {
+  name        = "${var.name_prefix}-checkout-api-alb"
+  description = "Load balancer security group for Checkout API."
+  vpc_id      = var.vpc_id
+
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = merge(local.tags, { System = "Checkout API" })
+}
+
+resource "aws_lb" "checkout_api_alb" {
+  load_balancer_type         = "application"
+  security_groups            = [aws_security_group.checkout_api_alb.id]
+  subnets                    = var.public_subnet_ids
+  drop_invalid_header_fields = true
+
+  tags = merge(local.tags, { Name = "${var.name_prefix}-checkout-api", System = "Checkout API" })
+}
+
+resource "aws_lb_target_group" "checkout_api_tg" {
+  port        = 8080
+  protocol    = "HTTP"
+  target_type = "ip"
+  vpc_id      = var.vpc_id
+
+  health_check {
+    path    = var.checkout_api_health_check_path
+    matcher = "200-399"
+  }
+
+  tags = merge(local.tags, { Name = "${var.name_prefix}-checkout-api-tg", System = "Checkout API" })
+}
+
+resource "aws_lb_listener" "checkout_api_https" {
+  load_balancer_arn = aws_lb.checkout_api_alb.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.checkout_api_certificate_arn
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.checkout_api_tg.arn
+  }
+}
+
+resource "aws_lb_listener" "checkout_api_http" {
+  load_balancer_arn = aws_lb.checkout_api_alb.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type = "redirect"
+
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+}
+
 resource "aws_vpc_security_group_ingress_rule" "checkout_api_to_orders_db" {
   security_group_id            = aws_security_group.orders_db.id
   referenced_security_group_id = aws_security_group.checkout_api.id
@@ -526,6 +634,15 @@ resource "aws_vpc_security_group_ingress_rule" "checkout_api_to_orders_db" {
   to_port                      = 5432
   ip_protocol                  = "tcp"
   description                  = "Checkout API to Orders DB"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "checkout_api_from_alb" {
+  security_group_id            = aws_security_group.checkout_api.id
+  referenced_security_group_id = aws_security_group.checkout_api_alb.id
+  from_port                    = 8080
+  to_port                      = 8080
+  ip_protocol                  = "tcp"
+  description                  = "Load balancer to Checkout API"
 }
 
 resource "aws_iam_role_policy" "checkout_api_access" {
@@ -611,4 +728,9 @@ output "billing_service_ecr_repository_url" {
 output "queue_worker_ecr_repository_url" {
   description = "ECR repository URL for Queue Worker."
   value       = aws_ecr_repository.queue_worker.repository_url
+}
+
+output "checkout_api_url" {
+  description = "Public URL for Checkout API."
+  value       = "https://${aws_lb.checkout_api_alb.dns_name}"
 }

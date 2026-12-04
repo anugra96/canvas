@@ -55,7 +55,6 @@ const TIER_CODES: Record<IssueTier, ProfileIssueCode[]> = {
     'sqlite_postgres_only',
     'aws_not_exported',
     'aws_queue_no_consumer',
-    'aws_public_entry_missing',
     'aws_database_engine',
   ],
   publish: [
