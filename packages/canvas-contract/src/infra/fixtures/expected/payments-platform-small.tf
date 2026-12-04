@@ -23,7 +23,7 @@ variable "vpc_id" {
 }
 
 variable "private_subnet_ids" {
-  description = "Private subnets for ECS tasks and databases."
+  description = "Private subnets for ECS tasks, databases, and VPC Lambdas. They need outbound access to AWS APIs (a NAT gateway or VPC endpoints) for SQS, S3, Secrets Manager, and ECR."
   type        = list(string)
 }
 

@@ -254,6 +254,10 @@ const ISSUE_COPY: Record<CanvasProfileIssue['code'], { label: string; why: strin
     label: 'Database engine not PostgreSQL',
     why: 'Phase 1 exports PostgreSQL only.',
   },
+  aws_service_discovery_missing: {
+    label: 'Service discovery missing',
+    why: 'Add service discovery, or call the service through a load balancer, before deploying.',
+  },
 }
 
 export function profileIssueCopy(code: CanvasProfileIssue['code']): { label: string; why: string } {

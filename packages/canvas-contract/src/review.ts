@@ -61,6 +61,7 @@ export const ISSUE_TIERS: Record<ProfileIssueCode, IssueTier> = {
   aws_public_entry_missing: 'design',
   aws_name_collision: 'integrity',
   aws_database_engine: 'design',
+  aws_service_discovery_missing: 'design',
 }
 
 export const MODE_TIERS: Record<ReviewMode, ReadonlySet<IssueTier>> = {

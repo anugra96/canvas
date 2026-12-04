@@ -105,6 +105,7 @@ export const PROFILE_ISSUE_CODES = [
   'aws_public_entry_missing',
   'aws_name_collision',
   'aws_database_engine',
+  'aws_service_discovery_missing',
 ] as const
 
 export type ProfileIssueCode = (typeof PROFILE_ISSUE_CODES)[number]

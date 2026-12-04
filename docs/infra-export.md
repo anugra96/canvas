@@ -40,9 +40,10 @@ with the reason shown.
 | job | not in Phase 1 | Review warning; Phase 2 adds schedules |
 | external, cli | not deployed | external: a variable for its URL |
 
-Shared: provider with a `region` variable, one ECS cluster, tags (`Canvas`, `System`, `Team` from the
-group owner). The network is an input: `vpc_id` and `private_subnet_ids` variables; the export does
-not create a VPC. Container images are variables (`<name>_image`). No secrets in the file.
+Shared: provider with a `region` variable, one ECS cluster when the plan has a container, tags
+(`Canvas`, `System`, `Team` from the group owner). The network is an input: `vpc_id` and
+`private_subnet_ids` variables; the export does not create a VPC. Container images are variables
+(`<name>_image`). No secrets in the file.
 
 ## Wiring from lines
 
@@ -69,6 +70,7 @@ identifiers; a collision is a Review error.
 | `aws_public_entry_missing` | warning | an api card: Phase 1 creates no public load balancer |
 | `aws_name_collision` | error | two cards normalise to the same Terraform name |
 | `aws_database_engine` | warning | a database linked to a Database canvas whose target is not PostgreSQL |
+| `aws_service_discovery_missing` | warning | a service or api on ECS is called by another system; Phase 1 sets its URL to the ECS service name, which does not resolve until service discovery is added |
 
 ## Proof
 

@@ -153,6 +153,7 @@ describe('AWS review presentation', () => {
     ['aws_public_entry_missing', 'API has no public entry'],
     ['aws_name_collision', 'AWS name collision'],
     ['aws_database_engine', 'Database engine not PostgreSQL'],
+    ['aws_service_discovery_missing', 'Service discovery missing'],
   ]
 
   it.each(AWS_CODES)('presents %s under the AWS category', (code, label) => {

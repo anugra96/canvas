@@ -151,6 +151,17 @@ describe('Terraform export', () => {
     expect(output).not.toContain('aws_ecs_service.lambda_service')
   })
 
+  it('omits the ECS cluster and task execution role without containers', () => {
+    const output = exportTerraform({
+      nodes: [system('lambda', 'service', 'Lambda Service', { runsOn: 'lambda' })],
+      edges: [],
+    }, { title: 'Lambda only' })
+
+    expect(output).not.toContain('resource "aws_ecs_cluster"')
+    expect(output).not.toContain('resource "aws_iam_role" "task_execution"')
+    expect(output).not.toContain('resource "aws_iam_role_policy_attachment" "task_execution"')
+  })
+
   it('writes Lambda image functions and SQS event source mappings', () => {
     const output = exportTerraform({
       nodes: [

@@ -298,6 +298,34 @@ describe('deployment plan issues', () => {
     expect(result.issues.map((issue) => issue.code)).not.toContain('aws_queue_no_consumer')
   })
 
+  it('warns once per called ECS service and not for Lambda or idle services', () => {
+    const result = plan({
+      nodes: [
+        system('caller', 'service', 'Caller'),
+        system('called', 'service', 'Billing Service'),
+        system('called-twice', 'api', 'Public API'),
+        system('lambda-callee', 'service', 'Lambda Service', { runsOn: 'lambda' }),
+        system('idle', 'service', 'Idle Service'),
+      ],
+      edges: [
+        edge('billing', 'caller', 'called'),
+        edge('public-one', 'caller', 'called-twice'),
+        edge('public-two', 'caller', 'called-twice'),
+        edge('lambda', 'caller', 'lambda-callee'),
+      ],
+    }, title)
+
+    const warnings = result.issues.filter((issue) => issue.code === 'aws_service_discovery_missing')
+    expect(warnings).toHaveLength(2)
+    expect(warnings.map((issue) => issue.nodeId).sort()).toEqual(['called', 'called-twice'])
+    expect(warnings).toContainEqual({
+      code: 'aws_service_discovery_missing',
+      severity: 'warning',
+      nodeId: 'called',
+      message: '"Billing Service" is called by other systems; Phase 1 sets BILLING_SERVICE_URL to its ECS service name, which does not resolve until service discovery is added.',
+    })
+  })
+
   it('warns for every api card because Phase 1 has no public entry', () => {
     const result = plan({
       nodes: [

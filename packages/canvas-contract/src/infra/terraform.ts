@@ -659,7 +659,11 @@ export function exportTerraform(
 
   sections.push(variable('region', 'AWS region for the deployment.', 'string', 'us-east-1'))
   sections.push(variable('vpc_id', 'VPC for the deployed resources.', 'string'))
-  sections.push(variable('private_subnet_ids', 'Private subnets for ECS tasks and databases.', 'list(string)'))
+  sections.push(variable(
+    'private_subnet_ids',
+    'Private subnets for ECS tasks, databases, and VPC Lambdas. They need outbound access to AWS APIs (a NAT gateway or VPC endpoints) for SQS, S3, Secrets Manager, and ECR.',
+    'list(string)',
+  ))
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container' || resource_.type === 'lambda') {
       sections.push(variable(
@@ -680,21 +684,23 @@ export function exportTerraform(
     attributes(1, [['tags', obj([['Canvas', str(options.title)]])]]),
   ]))
 
-  sections.push(resource('aws_ecs_cluster', 'main', [
-    attributes(1, [['name', str('canvas')]]),
-    attributes(1, [['tags', tagsValue()]]),
-  ]))
-  sections.push(roleBlock(
-    'task_execution',
-    'canvas-task-execution',
-    'ecs-tasks.amazonaws.com',
-  ))
-  sections.push(resource('aws_iam_role_policy_attachment', 'task_execution', [
-    attributes(1, [
-      ['role', expr('aws_iam_role.task_execution.name')],
-      ['policy_arn', str(ECS_TASK_EXECUTION_POLICY_ARN)],
-    ]),
-  ]))
+  if (plan.resources.some((resource_) => resource_.type === 'container')) {
+    sections.push(resource('aws_ecs_cluster', 'main', [
+      attributes(1, [['name', str('canvas')]]),
+      attributes(1, [['tags', tagsValue()]]),
+    ]))
+    sections.push(roleBlock(
+      'task_execution',
+      'canvas-task-execution',
+      'ecs-tasks.amazonaws.com',
+    ))
+    sections.push(resource('aws_iam_role_policy_attachment', 'task_execution', [
+      attributes(1, [
+        ['role', expr('aws_iam_role.task_execution.name')],
+        ['policy_arn', str(ECS_TASK_EXECUTION_POLICY_ARN)],
+      ]),
+    ]))
+  }
 
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container') {
