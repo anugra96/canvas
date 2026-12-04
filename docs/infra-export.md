@@ -40,7 +40,7 @@ with the reason shown.
 | queue | SQS | queue + dead-letter queue (redrive) |
 | storage (new kind) | S3 | bucket + public access block + encryption + versioning |
 | job | ECS Fargate; Lambda | Phase 2: task definition (no ECS service) or Lambda function, plus an EventBridge Scheduler schedule (see "Scheduled jobs") |
-| external, cli | not deployed | external: a variable for its URL |
+| external, cli | not deployed | external: a variable for its URL; Phase 2: its default is the card's URL when that is an http(s) URL |
 
 Shared: provider with a `region` variable, one ECS cluster when the plan has a container, tags
 (`Canvas`, `System`, `Team` from the group owner). The network is an input: `vpc_id` and
