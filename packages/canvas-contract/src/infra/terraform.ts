@@ -336,7 +336,7 @@ function containerResources(
   plan: DeploymentPlan,
 ): string[] {
   const env = environmentFor(resource_.name, plan)
-  return [
+  const resources = [
     resource('aws_ecr_repository', resource_.name, [
       attributes(1, [
         ['name', expr(`"\${var.name_prefix}/${dashed(resource_.name)}"`)],
@@ -374,46 +374,48 @@ function containerResources(
       ]),
       attributes(1, [['tags', tagsValue(resource_)]]),
     ]),
-    resource('aws_ecs_service', resource_.name, [
-      attributes(1, [
-        ['name', prefixedName(dashed(resource_.name))],
-        ['cluster', expr('aws_ecs_cluster.main.id')],
-        ['task_definition', expr(`aws_ecs_task_definition.${resource_.name}.arn`)],
-        ['desired_count', raw('1')],
-        ['launch_type', str('FARGATE')],
-      ]),
-      block(1, 'network_configuration', [
-        attributes(2, [
-          ['subnets', expr('var.private_subnet_ids')],
-          ['security_groups', list([expr(`aws_security_group.${resource_.name}.id`)], true)],
-          ['assign_public_ip', raw('false')],
-        ]),
-      ]),
-      serviceDiscoveryTargets(plan).some((target) => target.name === resource_.name)
-        ? block(1, 'service_registries', [
-          attributes(2, [
-            ['registry_arn', expr(`aws_service_discovery_service.${resource_.name}.arn`)],
-          ]),
-        ])
-        : undefined,
-      resource_.kind === 'api'
-        ? block(1, 'load_balancer', [
-          attributes(2, [
-            ['target_group_arn', expr(`aws_lb_target_group.${resource_.name}_tg.arn`)],
-            ['container_name', str(resource_.name)],
-            ['container_port', raw(String(resource_.port ?? DEPLOYMENT_CONTAINER_PORT))],
-          ]),
-        ])
-        : undefined,
-      resource_.kind === 'api'
-        ? attributes(1, [
-          ['health_check_grace_period_seconds', raw('60')],
-          ['depends_on', list([expr(`aws_lb_listener.${resource_.name}_https`)], true)],
-        ])
-        : undefined,
-      attributes(1, [['tags', tagsValue(resource_)]]),
-    ]),
   ]
+  if (resource_.kind === 'job') return resources
+  resources.push(resource('aws_ecs_service', resource_.name, [
+    attributes(1, [
+      ['name', prefixedName(dashed(resource_.name))],
+      ['cluster', expr('aws_ecs_cluster.main.id')],
+      ['task_definition', expr(`aws_ecs_task_definition.${resource_.name}.arn`)],
+      ['desired_count', raw('1')],
+      ['launch_type', str('FARGATE')],
+    ]),
+    block(1, 'network_configuration', [
+      attributes(2, [
+        ['subnets', expr('var.private_subnet_ids')],
+        ['security_groups', list([expr(`aws_security_group.${resource_.name}.id`)], true)],
+        ['assign_public_ip', raw('false')],
+      ]),
+    ]),
+    serviceDiscoveryTargets(plan).some((target) => target.name === resource_.name)
+      ? block(1, 'service_registries', [
+        attributes(2, [
+          ['registry_arn', expr(`aws_service_discovery_service.${resource_.name}.arn`)],
+        ]),
+      ])
+      : undefined,
+    resource_.kind === 'api'
+      ? block(1, 'load_balancer', [
+        attributes(2, [
+          ['target_group_arn', expr(`aws_lb_target_group.${resource_.name}_tg.arn`)],
+          ['container_name', str(resource_.name)],
+          ['container_port', raw(String(resource_.port ?? DEPLOYMENT_CONTAINER_PORT))],
+        ]),
+      ])
+      : undefined,
+    resource_.kind === 'api'
+      ? attributes(1, [
+        ['health_check_grace_period_seconds', raw('60')],
+        ['depends_on', list([expr(`aws_lb_listener.${resource_.name}_https`)], true)],
+      ])
+      : undefined,
+    attributes(1, [['tags', tagsValue(resource_)]]),
+  ]))
+  return resources
 }
 
 function serviceDiscoveryTargets(plan: DeploymentPlan): DeploymentResource[] {
@@ -832,16 +834,16 @@ function policyStatements(
   return statements
 }
 
-function policyBlock(resource_: DeploymentResource, plan: DeploymentPlan): string | undefined {
-  const statements = policyStatements(resource_.name, plan)
-  if (statements.length === 0) return undefined
-  const role = resource_.type === 'lambda'
-    ? `aws_iam_role.${resource_.name}.id`
-    : `aws_iam_role.${resource_.name}_task.id`
-  return resource('aws_iam_role_policy', `${resource_.name}_access`, [
+function rolePolicyBlock(
+  label: string,
+  policyName: HclValue,
+  role: HclValue,
+  statements: PolicyStatement[],
+): string {
+  return resource('aws_iam_role_policy', label, [
     attributes(1, [
-      ['name', prefixedName(`${dashed(resource_.name)}-access`)],
-      ['role', expr(role)],
+      ['name', policyName],
+      ['role', role],
       ['policy', call('jsonencode', obj([
         ['Version', str('2012-10-17')],
         ['Statement', list(statements.map((statement) => obj([
@@ -852,6 +854,97 @@ function policyBlock(resource_: DeploymentResource, plan: DeploymentPlan): strin
       ]))],
     ]),
   ])
+}
+
+function policyBlock(resource_: DeploymentResource, plan: DeploymentPlan): string | undefined {
+  const statements = policyStatements(resource_.name, plan)
+  if (statements.length === 0) return undefined
+  const role = resource_.type === 'lambda'
+    ? `aws_iam_role.${resource_.name}.id`
+    : `aws_iam_role.${resource_.name}_task.id`
+  return rolePolicyBlock(
+    `${resource_.name}_access`,
+    prefixedName(`${dashed(resource_.name)}-access`),
+    expr(role),
+    statements,
+  )
+}
+
+function schedulerPolicyStatements(resource_: DeploymentResource): PolicyStatement[] {
+  if (resource_.type === 'container') {
+    return [
+      {
+        actions: ['ecs:RunTask'],
+        resources: [expr(`"\${aws_ecs_task_definition.${resource_.name}.arn_without_revision}:*"`)],
+      },
+      {
+        actions: ['iam:PassRole'],
+        resources: [
+          expr(`aws_iam_role.${resource_.name}_task.arn`),
+          expr('aws_iam_role.task_execution.arn'),
+        ],
+      },
+    ]
+  }
+  return [{
+    actions: ['lambda:InvokeFunction'],
+    resources: [expr(`aws_lambda_function.${resource_.name}.arn`)],
+  }]
+}
+
+function schedulerResources(resource_: DeploymentResource): string[] {
+  const name = resource_.name
+  const target = resource_.type === 'container'
+    ? block(1, 'target', [
+      attributes(2, [
+        ['arn', expr('aws_ecs_cluster.main.arn')],
+        ['role_arn', expr(`aws_iam_role.${name}_schedule.arn`)],
+      ]),
+      block(2, 'ecs_parameters', [
+        attributes(3, [
+          ['task_definition_arn', expr(`aws_ecs_task_definition.${name}.arn`)],
+          ['launch_type', str('FARGATE')],
+        ]),
+        block(3, 'network_configuration', [
+          attributes(4, [
+            ['subnets', expr('var.private_subnet_ids')],
+            ['security_groups', list([expr(`aws_security_group.${name}.id`)], true)],
+            ['assign_public_ip', raw('false')],
+          ]),
+        ]),
+      ]),
+    ])
+    : block(1, 'target', [
+      attributes(2, [
+        ['arn', expr(`aws_lambda_function.${name}.arn`)],
+        ['role_arn', expr(`aws_iam_role.${name}_schedule.arn`)],
+      ]),
+    ])
+  return [
+    roleBlock(
+      `${name}_schedule`,
+      prefixedName(`${dashed(name)}-schedule`),
+      'scheduler.amazonaws.com',
+      resource_,
+    ),
+    rolePolicyBlock(
+      `${name}_schedule`,
+      prefixedName(`${dashed(name)}-schedule`),
+      expr(`aws_iam_role.${name}_schedule.id`),
+      schedulerPolicyStatements(resource_),
+    ),
+    resource('aws_scheduler_schedule', name, [
+      attributes(1, [
+        ['name', prefixedName(dashed(name))],
+        ['schedule_expression', expr(`var.${name}_schedule`)],
+      ]),
+      block(1, 'flexible_time_window', [
+        attributes(2, [['mode', str('OFF')]]),
+      ]),
+      target,
+      attributes(1, [['tags', tagsValue(resource_)]]),
+    ]),
+  ]
 }
 
 function ingressBlocks(
@@ -937,6 +1030,9 @@ export function exportTerraform(
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container' || resource_.type === 'lambda') {
       requiredInputs.push(`${resource_.name}_image`)
+      if (resource_.kind === 'job' && !resource_.schedule) {
+        requiredInputs.push(`${resource_.name}_schedule`)
+      }
     } else if (resource_.type === 'external' && !resource_.url) {
       requiredInputs.push(`${resource_.name}_url`)
     }
@@ -982,6 +1078,14 @@ export function exportTerraform(
         `Container image for ${resource_.cardName}.`,
         'string',
       ))
+      if (resource_.kind === 'job') {
+        sections.push(variable(
+          `${resource_.name}_schedule`,
+          `Schedule for ${resource_.cardName}.`,
+          'string',
+          resource_.schedule,
+        ))
+      }
     } else if (resource_.type === 'external') {
       sections.push(variable(
         `${resource_.name}_url`,
@@ -1046,8 +1150,10 @@ export function exportTerraform(
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container') {
       sections.push(...containerResources(resource_, plan))
+      if (resource_.kind === 'job') sections.push(...schedulerResources(resource_))
     } else if (resource_.type === 'lambda') {
       sections.push(...lambdaResources(resource_, plan))
+      if (resource_.kind === 'job') sections.push(...schedulerResources(resource_))
     } else if (resource_.type === 'database') {
       sections.push(...databaseResources(resource_))
     } else if (resource_.type === 'queue') {

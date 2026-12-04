@@ -49,6 +49,7 @@ export interface DeploymentResource {
   runtime?: DeploymentRuntime
   port?: number
   url?: string
+  schedule?: string
 }
 
 export type DeploymentWiringType =
@@ -237,23 +238,25 @@ export function buildDeploymentPlan(
     if (COMPUTE_KINDS.has(kind)) {
       const fields = fieldsOf(node)
       const runtime = runtimeFor(fields)
-      if (kind === 'job') {
-        const schedule = fields.schedule == null ? '' : String(fields.schedule).trim()
-        if (!isDeploymentScheduleValid(schedule)) {
-          issues.push(issue(
-            'aws_schedule_invalid',
-            'error',
-            `Scheduled job "${cardName}" needs a schedule like rate(1 day) or cron(0 3 * * ? *).`,
-            node.id,
-            'schedule',
-          ))
-        }
+      const schedule = kind === 'job'
+        ? (fields.schedule == null ? '' : String(fields.schedule).trim())
+        : undefined
+      const scheduleValid = schedule !== undefined && isDeploymentScheduleValid(schedule)
+      if (schedule !== undefined && !scheduleValid) {
+        issues.push(issue(
+          'aws_schedule_invalid',
+          'error',
+          `Scheduled job "${cardName}" needs a schedule like rate(1 day) or cron(0 3 * * ? *).`,
+          node.id,
+          'schedule',
+        ))
       }
       resources.push({
         ...base,
         type: runtime === 'lambda' ? 'lambda' : 'container',
         runtime,
         ...(kind === 'service' || kind === 'api' ? { port: DEPLOYMENT_CONTAINER_PORT } : {}),
+        ...(scheduleValid ? { schedule } : {}),
       })
       continue
     }

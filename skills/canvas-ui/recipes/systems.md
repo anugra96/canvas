@@ -19,7 +19,7 @@ Create canvas (Systems) → cards (Actor, System, Repository, Artifact, Schema)
 
 | Card | Use for | Fields (label) |
 | --- | --- | --- |
-| System | Anything that runs | `Name`, `Kind` (`service`, `api`, `database`, `queue`, `worker`, `job`, `cli`, `external`, `storage`), `Runs on` (AWS only; `service`, `api`, `worker`), `Owner`, `URL`, purpose (Markdown) |
+| System | Anything that runs | `Name`, `Kind` (`service`, `api`, `database`, `queue`, `worker`, `job`, `cli`, `external`, `storage`), `Runs on` (AWS only; `service`, `api`, `worker`, `job`), `Schedule` (AWS job only; `rate(...)`, `cron(...)`, or `at(...)`), `Owner`, `URL`, purpose (Markdown) |
 | Actor | A person, role, or team | `Name`, `Kind` (`person`, `role`, `team`), purpose (Markdown) |
 | Repository | Where code lives | `Name`, `URL`, `Owner`, purpose (Markdown) |
 | Artifact | A built output (image, model, dataset) | `Name`, `Kind`, `Version`, `URI`, `Owner`, `Purpose`, Schema radio (`None`, `Define here`, `Use shared`) |
@@ -110,18 +110,21 @@ database has two or more users. It is a warning, not an error.
 1. Open `More canvas actions` → `Settings`, or click `button "Platform: No platform"`.
    In `dialog "Systems settings"`, choose `combobox "Platform"` → `AWS` and
    `button "Save"`. The badge beside Systems now reads `AWS`.
-2. Open a System with kind `service`, `api`, or `worker`. The editor gains
-   `combobox "Runs on"`: `ECS Fargate` (`ecs_fargate`, the default) or
-   `Lambda` (`lambda`). Other kinds and canvases without AWS hide it.
+2. Open a System with kind `service`, `api`, `worker`, or `job`. The editor
+   gains `combobox "Runs on"`: `ECS Fargate` (`ecs_fargate`, the default) or
+   `Lambda` (`lambda`). Other kinds and canvases without AWS hide it. A `job`
+   also gains `textbox "Schedule"`; enter `rate(1 day)`, `cron(0 3 * * ? *)`,
+   or `at(...)` (`Fix` on its Review error opens that field).
 3. `Review` adds an `AWS` category from the same deployment plan as the export:
    `Not exported to AWS`, `Queue has no consumer`, `AWS name collision`, `AWS
-   name too long`, and `Database engine not PostgreSQL`. The checklist gains
-   `No AWS errors`.
+   name too long`, `Database engine not PostgreSQL`, and `Invalid job schedule`.
+   The checklist gains `No AWS errors`.
 4. `Export` → `button "Download Terraform (AWS)"` writes `<title>.tf` (the
    `main.tf` content). The header lists the inputs to set first: the VPC,
    subnets, container images, and HTTPS certificates. API cards get a public
-   entry: a load balancer for ECS or API Gateway for Lambda. Without a platform
-   the row shows `button "Choose AWS in Settings"`.
+   entry: a load balancer for ECS or API Gateway for Lambda. A job gets a
+   scheduler schedule and role. Without a platform the row shows
+   `button "Choose AWS in Settings"`.
 
 ## 6. Finish
 

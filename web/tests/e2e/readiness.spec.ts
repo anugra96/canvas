@@ -65,7 +65,7 @@ test('shows the Database target in the top row and opens settings', async ({ pag
     .toBeVisible()
 })
 
-test('chooses AWS in Settings, shows Runs on, and exports Terraform', async ({ page }) => {
+test('chooses AWS in Settings, schedules a job, and exports Terraform', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Canvas type').selectOption('systems')
   await createCanvas(page, 'AWS export')
@@ -90,6 +90,27 @@ test('chooses AWS in Settings, shows Runs on, and exports Terraform', async ({ p
   await expect(runsOn.locator('option')).toHaveText(['—', 'ECS Fargate', 'Lambda'])
   await reopened.getByRole('button', { name: 'Done' }).click()
 
+  await addCanvasItem(page, 'System')
+  await page.locator('.react-flow__node.selected').dblclick()
+  const jobEditor = page.getByRole('dialog', { name: 'Edit System' })
+  await jobEditor.getByLabel('Name', { exact: true }).fill('Nightly job')
+  await jobEditor.getByRole('combobox', { name: 'Kind', exact: true }).selectOption('job')
+  await jobEditor.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('button', { name: /^Review: \d+ to finish$/ }).click()
+  const panel = page.getByRole('complementary', { name: 'Review' })
+  const scheduleGroup = panel.locator('.validation-group').filter({ hasText: 'Invalid job schedule' })
+  await scheduleGroup.locator('.validation-group-toggle').click()
+  await scheduleGroup.locator('.validation-item').first()
+    .getByRole('button', { name: 'Fix', exact: true }).click()
+  const scheduleEditor = page.getByRole('dialog', { name: 'Edit System' })
+  const scheduleField = scheduleEditor.locator('[data-field-key="schedule"]')
+  await expect(scheduleField).toBeFocused()
+  await scheduleField.fill('rate(1 day)')
+  await scheduleEditor.getByRole('button', { name: 'Done' }).click()
+  await expect(panel.getByText('Invalid job schedule')).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Close review' }).click()
+
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   const exportDialog = page.getByRole('dialog', { name: 'Export', exact: true })
   await expect(exportDialog.getByRole('listitem', { name: 'Terraform (AWS)', exact: true }))
@@ -102,4 +123,5 @@ test('chooses AWS in Settings, shows Runs on, and exports Terraform', async ({ p
   if (!path) throw new Error('Missing downloaded Terraform file')
   const terraform = readFileSync(path, 'utf8')
   expect(terraform).toContain('resource "aws_ecs_service"')
+  expect(terraform).toContain('resource "aws_scheduler_schedule"')
 })

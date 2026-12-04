@@ -119,6 +119,17 @@ function smallCanvas(): JsonCanvas {
   }
 }
 
+function jobsCanvas(): JsonCanvas {
+  return {
+    nodes: [
+      system('ecs-job', 'job', 'Nightly Job', { schedule: 'rate(1 day)' }),
+      system('lambda-job', 'job', 'Report Job', { runsOn: 'lambda', schedule: 'cron(0 3 * * ? *)' }),
+      system('database', 'database', 'Orders DB'),
+    ],
+    edges: [edge('lambda-database', 'lambda-job', 'database')],
+  }
+}
+
 function apiCanvas(): JsonCanvas {
   return {
     nodes: [
@@ -337,6 +348,103 @@ describe('Terraform export', () => {
 
   it.each(apiCanvasChecks)('writes $name', ({ check }) => {
     check(exportTerraform(apiCanvas(), { title: 'Payments platform' }))
+  })
+
+  const jobCases: Array<{
+    name: string
+    dashed: string
+    runtime: string
+    targetArn: string
+    policy: Array<[string, string[]]>
+    inVpc: boolean
+  }> = [
+    {
+      name: 'nightly_job',
+      dashed: 'nightly-job',
+      runtime: 'ECS',
+      targetArn: 'aws_ecs_cluster.main.arn',
+      policy: [
+        ['ecs:RunTask', ['"${aws_ecs_task_definition.nightly_job.arn_without_revision}:*"']],
+        ['iam:PassRole', ['aws_iam_role.nightly_job_task.arn', 'aws_iam_role.task_execution.arn']],
+      ],
+      inVpc: false,
+    },
+    {
+      name: 'report_job',
+      dashed: 'report-job',
+      runtime: 'Lambda',
+      targetArn: 'aws_lambda_function.report_job.arn',
+      policy: [
+        ['lambda:InvokeFunction', ['aws_lambda_function.report_job.arn']],
+      ],
+      inVpc: true,
+    },
+  ]
+
+  it.each(jobCases)('writes a scheduler schedule and least-privilege role for a $runtime job', ({
+    name,
+    dashed,
+    targetArn,
+    policy,
+    inVpc,
+  }) => {
+    const output = exportTerraform(jobsCanvas(), { title: 'Payments platform' })
+    const schedule = resourceBlock(output, 'aws_scheduler_schedule', name)
+    expect(schedule).toMatch(new RegExp(`name\\s+= "\\$\\{var\\.name_prefix\\}-${dashed}"`))
+    expect(schedule).toMatch(new RegExp(`schedule_expression\\s+= var\\.${name}_schedule`))
+    expect(schedule).toMatch(/flexible_time_window \{/)
+    expect(schedule).toMatch(/mode\s+= "OFF"/)
+    expect(schedule).toMatch(new RegExp(`arn\\s+= ${targetArn.replaceAll('.', '\\.')}`))
+    expect(schedule).toMatch(new RegExp(`role_arn\\s+= aws_iam_role\\.${name}_schedule\\.arn`))
+
+    const role = resourceBlock(output, 'aws_iam_role', `${name}_schedule`)
+    expect(role).toMatch(new RegExp(`name\\s+= "\\$\\{var\\.name_prefix\\}-${dashed}-schedule"`))
+    expect(role).toContain('scheduler.amazonaws.com')
+    const policyBlock = resourceBlock(output, 'aws_iam_role_policy', `${name}_schedule`)
+    expect(policyBlock).toMatch(new RegExp(`role\\s+= aws_iam_role\\.${name}_schedule\\.id`))
+    for (const [action, resources] of policy) {
+      expect(policyBlock).toContain(`"${action}"`)
+      for (const resource of resources) expect(policyBlock).toContain(resource)
+    }
+    expect(variableBlock(output, `${name}_schedule`))
+      .toMatch(new RegExp(`default\\s+= "${name === 'nightly_job' ? 'rate\\(1 day\\)' : 'cron\\(0 3 \\* \\* \\? \\*\\)'}"`))
+    expect(output).not.toContain(`resource "aws_ecs_service" "${name}"`)
+
+    if (name === 'nightly_job') {
+      expect(schedule).toMatch(/task_definition_arn\s+= aws_ecs_task_definition\.nightly_job\.arn/)
+      expect(schedule).toMatch(/launch_type\s+= "FARGATE"/)
+      expect(schedule).toMatch(/subnets\s+= var\.private_subnet_ids/)
+      expect(schedule).toMatch(/security_groups\s+= \[aws_security_group\.nightly_job\.id\]/)
+      expect(schedule).toMatch(/assign_public_ip\s+= false/)
+      expect(resourceBlock(output, 'aws_ecs_task_definition', 'nightly_job')).not.toContain('portMappings')
+    } else {
+      expect(schedule).not.toContain('ecs_parameters')
+      expect(policyBlock).not.toContain('ecs:RunTask')
+      expect(policyBlock).not.toContain('iam:PassRole')
+    }
+
+    if (inVpc) expect(functionBlock(output, name)).toContain('vpc_config {')
+    else expect(output).not.toContain(`resource "aws_lambda_function" "${name}"`)
+  })
+
+  it('creates the ECS cluster for an ECS job alone and lists an invalid schedule as an input', () => {
+    const valid = exportTerraform({
+      nodes: [system('job', 'job', 'Job', { schedule: 'rate(1 day)' })],
+      edges: [],
+    }, { title: 'Jobs' })
+    const validHeader = valid.slice(0, valid.indexOf('\n\n')).split('\n')
+    expect(valid).toContain('resource "aws_ecs_cluster" "main"')
+    expect(valid).toContain('resource "aws_iam_role" "task_execution"')
+    expect(valid).not.toContain('resource "aws_ecs_service"')
+    expect(validHeader).not.toContain('#   job_schedule')
+
+    const invalid = exportTerraform({
+      nodes: [system('job', 'job', 'Job', { schedule: 'daily' })],
+      edges: [],
+    }, { title: 'Jobs' })
+    const invalidHeader = invalid.slice(0, invalid.indexOf('\n\n')).split('\n')
+    expect(variableBlock(invalid, 'job_schedule')).not.toMatch(/default\s+=/)
+    expect(invalidHeader).toContain('#   job_schedule')
   })
 
   it('wires Lambda networking, invocation, and ingress only where needed', () => {
