@@ -73,6 +73,7 @@ export const DEPLOYMENT_ISSUE_CODES = [
   'aws_queue_no_consumer',
   'aws_public_entry_missing',
   'aws_name_collision',
+  'aws_name_too_long',
   'aws_database_engine',
   'aws_service_discovery_missing',
 ] as const
@@ -141,6 +142,15 @@ export function normalizeDeploymentName(value: string): string {
     .replace(/_+/g, '_')
   if (!slug) return 'resource'
   return /^[a-z]/.test(slug) ? slug : `r_${slug}`
+}
+
+export function deploymentNamePrefix(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  const anchored = /^[a-z]/.test(slug) ? slug : `canvas-${slug}`
+  return anchored.slice(0, 20).replace(/-+$/, '') || 'canvas'
 }
 
 function runtimeFor(fields: Record<string, string | number | null>): DeploymentRuntime {
@@ -273,8 +283,18 @@ export function buildDeploymentPlan(
     }
   }
 
-  const byName = new Map<string, DeploymentResource[]>()
   for (const resource of resources) {
+    if (resource.name.length <= 30) continue
+    issues.push(issue(
+      'aws_name_too_long',
+      'error',
+      `System "${resource.cardName}" normalises to "${resource.name}", which is longer than 30 characters; rename it to export.`,
+      resource.nodeId,
+    ))
+  }
+  const withinLimits = resources.filter((resource) => resource.name.length <= 30)
+  const byName = new Map<string, DeploymentResource[]>()
+  for (const resource of withinLimits) {
     byName.set(resource.name, [...(byName.get(resource.name) ?? []), resource])
   }
   const collidedNames = new Set<string>()
@@ -291,7 +311,7 @@ export function buildDeploymentPlan(
       ))
     }
   }
-  const planned = resources.filter((resource) => !collidedNames.has(resource.name))
+  const planned = withinLimits.filter((resource) => !collidedNames.has(resource.name))
   const byNodeId = new Map(planned.map((resource) => [resource.nodeId, resource]))
   const wiring: DeploymentWiring[] = []
   const wired = new Set<string>()

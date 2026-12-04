@@ -2,6 +2,7 @@ import type { JsonCanvas } from '../jsonCanvas'
 import {
   DEPLOYMENT_CONTAINER_PORT,
   buildDeploymentPlan,
+  deploymentNamePrefix,
   type DeploymentPlan,
   type DeploymentPlanOptions,
   type DeploymentResource,
@@ -139,6 +140,33 @@ function variable(name: string, description: string, type: string, defaultValue?
   return block(0, `variable ${quote(name)}`, [attributes(1, entries)])
 }
 
+function namePrefixVariable(defaultValue: string): string {
+  return block(0, `variable ${quote('name_prefix')}`, [
+    attributes(1, [
+      ['description', str('Prefix for account-wide names in this export.')],
+      ['type', raw('string')],
+      ['default', str(defaultValue)],
+    ]),
+    block(1, 'validation', [
+      attributes(2, [
+        ['condition', expr('can(regex("^[a-z][a-z0-9-]{0,19}$", var.name_prefix))')],
+        ['error_message', str('Use 1-20 lower-case letters, digits, or dashes, starting with a letter.')],
+      ]),
+    ]),
+  ])
+}
+
+function inputsHeader(names: string[]): string {
+  return [
+    '# Set these before terraform apply:',
+    ...names.map((name) => `#   ${name}`),
+  ].join('\n')
+}
+
+function prefixedName(suffix: string): HclValue {
+  return expr(`"\${var.name_prefix}-${suffix}"`)
+}
+
 function output(name: string, description: string, value: HclValue): string {
   return block(0, `output ${quote(name)}`, [
     attributes(1, [['description', str(description)], ['value', value]]),
@@ -171,13 +199,13 @@ function assumeRolePolicy(service: string): HclValue {
 
 function roleBlock(
   label: string,
-  roleName: string,
+  roleName: HclValue,
   service: string,
   card?: DeploymentResource,
 ): string {
   return resource('aws_iam_role', label, [
     attributes(1, [
-      ['name', str(roleName)],
+      ['name', roleName],
       ['assume_role_policy', assumeRolePolicy(service)],
     ]),
     attributes(1, [['tags', tagsValue(card)]]),
@@ -186,12 +214,12 @@ function roleBlock(
 
 function logGroupBlock(
   label: string,
-  name: string,
+  name: HclValue,
   card: DeploymentResource,
 ): string {
   return resource('aws_cloudwatch_log_group', label, [
     attributes(1, [
-      ['name', str(name)],
+      ['name', name],
       ['retention_in_days', raw('14')],
     ]),
     attributes(1, [['tags', tagsValue(card)]]),
@@ -201,7 +229,7 @@ function logGroupBlock(
 function securityGroupBlock(resource_: DeploymentResource): string {
   return resource('aws_security_group', resource_.name, [
     attributes(1, [
-      ['name', str(`canvas-${dashed(resource_.name)}`)],
+      ['name', prefixedName(dashed(resource_.name))],
       ['description', str(`Security group for ${resource_.cardName}.`)],
       ['vpc_id', expr('var.vpc_id')],
     ]),
@@ -302,7 +330,7 @@ function containerResources(
   return [
     resource('aws_ecr_repository', resource_.name, [
       attributes(1, [
-        ['name', str(resource_.name)],
+        ['name', expr(`"\${var.name_prefix}/${dashed(resource_.name)}"`)],
         ['image_tag_mutability', str('MUTABLE')],
       ]),
       block(1, 'image_scanning_configuration', [
@@ -310,10 +338,14 @@ function containerResources(
       ]),
       attributes(1, [['tags', tagsValue(resource_)]]),
     ]),
-    logGroupBlock(resource_.name, `/ecs/${resource_.name}`, resource_),
+    logGroupBlock(
+      resource_.name,
+      expr(`"/ecs/\${var.name_prefix}-${dashed(resource_.name)}"`),
+      resource_,
+    ),
     roleBlock(
       `${resource_.name}_task`,
-      `canvas-${dashed(resource_.name)}-task`,
+      prefixedName(`${dashed(resource_.name)}-task`),
       'ecs-tasks.amazonaws.com',
       resource_,
     ),
@@ -335,7 +367,7 @@ function containerResources(
     ]),
     resource('aws_ecs_service', resource_.name, [
       attributes(1, [
-        ['name', str(resource_.name)],
+        ['name', prefixedName(dashed(resource_.name))],
         ['cluster', expr('aws_ecs_cluster.main.id')],
         ['task_definition', expr(`aws_ecs_task_definition.${resource_.name}.arn`)],
         ['desired_count', raw('1')],
@@ -364,19 +396,23 @@ function lambdaResources(
   plan: DeploymentPlan,
 ): string[] {
   const env = environmentFor(resource_.name, plan)
-  const functionName = `canvas-${dashed(resource_.name)}`
+  const functionName = prefixedName(dashed(resource_.name))
   const inVpc = lambdaNeedsVpc(resource_.name, plan)
   const resources = [
     roleBlock(
       resource_.name,
-      `canvas-${dashed(resource_.name)}-role`,
+      prefixedName(`${dashed(resource_.name)}-role`),
       'lambda.amazonaws.com',
       resource_,
     ),
-    logGroupBlock(resource_.name, `/aws/lambda/${functionName}`, resource_),
+    logGroupBlock(
+      resource_.name,
+      expr(`"/aws/lambda/\${var.name_prefix}-${dashed(resource_.name)}"`),
+      resource_,
+    ),
     resource('aws_iam_role_policy', `${resource_.name}_logs`, [
       attributes(1, [
-        ['name', str(`canvas-${dashed(resource_.name)}-logs`)],
+        ['name', prefixedName(`${dashed(resource_.name)}-logs`)],
         ['role', expr(`aws_iam_role.${resource_.name}.id`)],
         ['policy', call('jsonencode', obj([
           ['Version', str('2012-10-17')],
@@ -397,7 +433,7 @@ function lambdaResources(
   if (inVpc) resources.push(securityGroupBlock(resource_))
   resources.push(resource('aws_lambda_function', resource_.name, [
     attributes(1, [
-      ['function_name', str(functionName)],
+      ['function_name', functionName],
       ['role', expr(`aws_iam_role.${resource_.name}.arn`)],
       ['package_type', str('Image')],
       ['image_uri', expr(`var.${resource_.name}_image`)],
@@ -432,7 +468,7 @@ function databaseResources(resource_: DeploymentResource): string[] {
   return [
     resource('aws_db_subnet_group', resource_.name, [
       attributes(1, [
-        ['name', str(`canvas-${dashed(resource_.name)}`)],
+        ['name', prefixedName(dashed(resource_.name))],
         ['subnet_ids', expr('var.private_subnet_ids')],
       ]),
       attributes(1, [['tags', tagsValue(resource_)]]),
@@ -440,7 +476,7 @@ function databaseResources(resource_: DeploymentResource): string[] {
     securityGroupBlock(resource_),
     resource('aws_db_instance', resource_.name, [
       attributes(1, [
-        ['identifier', str(`canvas-${dashed(resource_.name)}`)],
+        ['identifier', prefixedName(dashed(resource_.name))],
         ['engine', str('postgres')],
         ['instance_class', str('db.t4g.micro')],
         ['allocated_storage', raw('20')],
@@ -454,7 +490,7 @@ function databaseResources(resource_: DeploymentResource): string[] {
         ['publicly_accessible', raw('false')],
         ['deletion_protection', raw('true')],
         ['skip_final_snapshot', raw('false')],
-        ['final_snapshot_identifier', str(`canvas-${dashed(resource_.name)}-final`)],
+        ['final_snapshot_identifier', prefixedName(`${dashed(resource_.name)}-final`)],
       ]),
       attributes(1, [['tags', tagsValue(resource_)]]),
     ]),
@@ -465,7 +501,7 @@ function queueResources(resource_: DeploymentResource): string[] {
   return [
     resource('aws_sqs_queue', `${resource_.name}_dlq`, [
       attributes(1, [
-        ['name', str(`canvas-${dashed(resource_.name)}-dlq`)],
+        ['name', prefixedName(`${dashed(resource_.name)}-dlq`)],
         ['message_retention_seconds', raw('1209600')],
         ['sqs_managed_sse_enabled', raw('true')],
       ]),
@@ -473,7 +509,7 @@ function queueResources(resource_: DeploymentResource): string[] {
     ]),
     resource('aws_sqs_queue', resource_.name, [
       attributes(1, [
-        ['name', str(`canvas-${dashed(resource_.name)}`)],
+        ['name', prefixedName(dashed(resource_.name))],
         ['message_retention_seconds', raw('345600')],
         ['sqs_managed_sse_enabled', raw('true')],
         ['redrive_policy', call('jsonencode', obj([
@@ -489,7 +525,7 @@ function queueResources(resource_: DeploymentResource): string[] {
 function storageResources(resource_: DeploymentResource): string[] {
   return [
     resource('aws_s3_bucket', resource_.name, [
-      attributes(1, [['bucket_prefix', str(`${dashed(resource_.name)}-`)]]),
+      attributes(1, [['bucket_prefix', expr(`"\${var.name_prefix}-${dashed(resource_.name)}-"`)]]),
       attributes(1, [['tags', tagsValue(resource_)]]),
     ]),
     resource('aws_s3_bucket_public_access_block', resource_.name, [
@@ -573,7 +609,7 @@ function policyBlock(resource_: DeploymentResource, plan: DeploymentPlan): strin
     : `aws_iam_role.${resource_.name}_task.id`
   return resource('aws_iam_role_policy', `${resource_.name}_access`, [
     attributes(1, [
-      ['name', str(`canvas-${dashed(resource_.name)}-access`)],
+      ['name', prefixedName(`${dashed(resource_.name)}-access`)],
       ['role', expr(role)],
       ['policy', call('jsonencode', obj([
         ['Version', str('2012-10-17')],
@@ -645,6 +681,16 @@ export function exportTerraform(
   const byName = new Map(plan.resources.map((resource_) => [resource_.name, resource_]))
   const sections: string[] = []
 
+  const requiredInputs = ['vpc_id', 'private_subnet_ids']
+  for (const resource_ of plan.resources) {
+    if (resource_.type === 'container' || resource_.type === 'lambda') {
+      requiredInputs.push(`${resource_.name}_image`)
+    } else if (resource_.type === 'external') {
+      requiredInputs.push(`${resource_.name}_url`)
+    }
+  }
+
+  sections.push(inputsHeader(requiredInputs))
   sections.push(block(0, 'terraform', [
     block(1, 'required_providers', [
       attributes(2, [['aws', obj([
@@ -658,6 +704,7 @@ export function exportTerraform(
   ]))
 
   sections.push(variable('region', 'AWS region for the deployment.', 'string', 'us-east-1'))
+  sections.push(namePrefixVariable(deploymentNamePrefix(options.title)))
   sections.push(variable('vpc_id', 'VPC for the deployed resources.', 'string'))
   sections.push(variable(
     'private_subnet_ids',
@@ -686,12 +733,12 @@ export function exportTerraform(
 
   if (plan.resources.some((resource_) => resource_.type === 'container')) {
     sections.push(resource('aws_ecs_cluster', 'main', [
-      attributes(1, [['name', str('canvas')]]),
+      attributes(1, [['name', expr('var.name_prefix')]]),
       attributes(1, [['tags', tagsValue()]]),
     ]))
     sections.push(roleBlock(
       'task_execution',
-      'canvas-task-execution',
+      prefixedName('task-execution'),
       'ecs-tasks.amazonaws.com',
     ))
     sections.push(resource('aws_iam_role_policy_attachment', 'task_execution', [

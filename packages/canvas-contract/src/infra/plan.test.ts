@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { CanvasEdge, CanvasNode, JsonCanvas } from '../jsonCanvas'
 import {
   buildDeploymentPlan,
+  deploymentNamePrefix,
   normalizeDeploymentName,
   type DeploymentPlan,
   type DeploymentPlanOptions,
@@ -272,6 +273,20 @@ describe('deployment wiring from uses lines', () => {
   })
 })
 
+describe('deployment name prefix', () => {
+  const cases: Array<[string, string]> = [
+    ['Payments platform', 'payments-platform'],
+    ['Payments & Billing!', 'payments-billing'],
+    ['123 Service', 'canvas-123-service'],
+    ['A very long canvas title that keeps going', 'a-very-long-canvas-t'],
+    ['   ', 'canvas'],
+  ]
+
+  it.each(cases)('turns %j into %j', (title, expected) => {
+    expect(deploymentNamePrefix(title)).toBe(expected)
+  })
+})
+
 describe('deployment plan issues', () => {
   it('warns when a queue has no worker consumer', () => {
     const result = plan({
@@ -412,6 +427,27 @@ describe('deployment plan issues', () => {
     expect(result.resources).toHaveLength(1)
     expect(result.issues.map((issue) => issue.code)).not.toContain('aws_database_engine')
     expect(result.issues.map((issue) => issue.code)).not.toContain('aws_not_exported')
+  })
+
+  it('reports a card name longer than 30 characters as an error and leaves it out', () => {
+    const longest = 'a'.repeat(30)
+    const tooLong = 'b'.repeat(31)
+    const result = plan({
+      nodes: [
+        system('keep', 'service', longest),
+        system('drop', 'service', tooLong),
+        system('other', 'service', 'Web'),
+      ],
+      edges: [],
+    }, title)
+
+    expect(result.resources.map((resource) => resource.name)).toEqual([longest, 'web'])
+    expect(result.issues).toContainEqual(expect.objectContaining({
+      code: 'aws_name_too_long',
+      severity: 'error',
+      nodeId: 'drop',
+    }))
+    expect(result.issues.some((issue) => issue.nodeId === 'keep')).toBe(false)
   })
 
   it('normalises names to lower snake case and does not repeat work', () => {

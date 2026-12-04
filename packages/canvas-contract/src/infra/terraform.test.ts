@@ -42,7 +42,18 @@ function expected(name: string): string {
 }
 
 function functionBlock(output: string, name: string): string {
-  const start = output.indexOf(`resource "aws_lambda_function" "${name}" {`)
+  return resourceBlock(output, 'aws_lambda_function', name)
+}
+
+function resourceBlock(output: string, type: string, name: string): string {
+  const start = output.indexOf(`resource "${type}" "${name}" {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const end = output.indexOf('\n}\n', start)
+  return output.slice(start, end)
+}
+
+function variableBlock(output: string, name: string): string {
+  const start = output.indexOf(`variable "${name}" {`)
   expect(start).toBeGreaterThanOrEqual(0)
   const end = output.indexOf('\n}\n', start)
   return output.slice(start, end)
@@ -105,6 +116,37 @@ describe('Terraform export', () => {
   it('writes the hand-checked payments platform main.tf', () => {
     expect(exportTerraform(smallCanvas(), { title: 'Payments platform' }))
       .toBe(expected('payments-platform-small.tf'))
+  })
+
+  it('uses the canvas title as the default name prefix for every generated name', () => {
+    const output = exportTerraform(smallCanvas(), { title: 'Payments platform' })
+    const prefix = variableBlock(output, 'name_prefix')
+
+    expect(prefix).toMatch(/default\s+= "payments-platform"/)
+    expect(prefix).toMatch(/condition\s+= can\(regex\("\^\[a-z\]\[a-z0-9-\]\{0,19\}\$", var\.name_prefix\)\)/)
+    expect(output).not.toContain('canvas-')
+    expect(resourceBlock(output, 'aws_ecs_cluster', 'main')).toMatch(/name\s+= var\.name_prefix/)
+    expect(output).toContain('name                 = "${var.name_prefix}/checkout-api"')
+    const roleNames = [...output.matchAll(/resource "aws_iam_role" "[^"]+" \{\n\s{2}name = "([^"]+)"/g)]
+      .map((match) => match[1] ?? '')
+    expect(roleNames.length).toBeGreaterThan(0)
+    for (const name of roleNames) expect(name).toMatch(/^\$\{var\.name_prefix\}-/)
+  })
+
+  it('lists exactly the variables without a default in the inputs header', () => {
+    const output = exportTerraform(smallCanvas(), { title: 'Payments platform' })
+    const header = output.slice(0, output.indexOf('\n\n'))
+    const listed = header
+      .split('\n')
+      .slice(1)
+      .map((line) => line.replace(/^#\s*/, '').trim())
+      .filter(Boolean)
+    const required = [...output.matchAll(/^variable "([^"]+)" \{\n([\s\S]*?)^\}/gm)]
+      .filter((match) => !/^\s+default\s+=/m.test(match[2] ?? ''))
+      .map((match) => match[1] ?? '')
+
+    expect(header.startsWith('# Set these before terraform apply:\n')).toBe(true)
+    expect(listed.sort()).toEqual(required.sort())
   })
 
   it('wires Lambda networking, invocation, and ingress only where needed', () => {

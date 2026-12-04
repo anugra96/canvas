@@ -115,11 +115,12 @@ database has two or more users. It is a warning, not an error.
    `Lambda` (`lambda`). Other kinds and canvases without AWS hide it.
 3. `Review` adds an `AWS` category from the same deployment plan as the export:
    `Not exported to AWS`, `Queue has no consumer`, `API has no public entry`,
-   `AWS name collision`, and `Database engine not PostgreSQL`. The checklist
-   gains `No AWS errors`.
+   `AWS name collision`, `AWS name too long`, and `Database engine not
+   PostgreSQL`. The checklist gains `No AWS errors`.
 4. `Export` → `button "Download Terraform (AWS)"` writes `<title>.tf` (the
-   `main.tf` content). Without a platform the row shows
-   `button "Choose AWS in Settings"`.
+   `main.tf` content). The header lists the inputs to set first: the VPC,
+   subnets, container images, and HTTPS certificates. Without a platform the
+   row shows `button "Choose AWS in Settings"`.
 
 ## 6. Finish
 

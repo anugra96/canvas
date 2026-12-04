@@ -1,3 +1,11 @@
+# Set these before terraform apply:
+#   vpc_id
+#   private_subnet_ids
+#   checkout_api_image
+#   billing_service_image
+#   queue_worker_image
+#   stripe_url
+
 terraform {
   required_providers {
     aws = {
@@ -15,6 +23,17 @@ variable "region" {
   description = "AWS region for the deployment."
   type        = string
   default     = "us-east-1"
+}
+
+variable "name_prefix" {
+  description = "Prefix for account-wide names in this export."
+  type        = string
+  default     = "payments-platform"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,19}$", var.name_prefix))
+    error_message = "Use 1-20 lower-case letters, digits, or dashes, starting with a letter."
+  }
 }
 
 variable "vpc_id" {
@@ -54,13 +73,13 @@ locals {
 }
 
 resource "aws_ecs_cluster" "main" {
-  name = "canvas"
+  name = var.name_prefix
 
   tags = local.tags
 }
 
 resource "aws_iam_role" "task_execution" {
-  name = "canvas-task-execution"
+  name = "${var.name_prefix}-task-execution"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -83,7 +102,7 @@ resource "aws_iam_role_policy_attachment" "task_execution" {
 }
 
 resource "aws_ecr_repository" "checkout_api" {
-  name                 = "checkout_api"
+  name                 = "${var.name_prefix}/checkout-api"
   image_tag_mutability = "MUTABLE"
 
   image_scanning_configuration {
@@ -94,14 +113,14 @@ resource "aws_ecr_repository" "checkout_api" {
 }
 
 resource "aws_cloudwatch_log_group" "checkout_api" {
-  name              = "/ecs/checkout_api"
+  name              = "/ecs/${var.name_prefix}-checkout-api"
   retention_in_days = 14
 
   tags = merge(local.tags, { System = "Checkout API" })
 }
 
 resource "aws_iam_role" "checkout_api_task" {
-  name = "canvas-checkout-api-task"
+  name = "${var.name_prefix}-checkout-api-task"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -119,7 +138,7 @@ resource "aws_iam_role" "checkout_api_task" {
 }
 
 resource "aws_security_group" "checkout_api" {
-  name        = "canvas-checkout-api"
+  name        = "${var.name_prefix}-checkout-api"
   description = "Security group for Checkout API."
   vpc_id      = var.vpc_id
 
@@ -177,7 +196,7 @@ resource "aws_ecs_task_definition" "checkout_api" {
 }
 
 resource "aws_ecs_service" "checkout_api" {
-  name            = "checkout_api"
+  name            = "${var.name_prefix}-checkout-api"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.checkout_api.arn
   desired_count   = 1
@@ -193,7 +212,7 @@ resource "aws_ecs_service" "checkout_api" {
 }
 
 resource "aws_ecr_repository" "billing_service" {
-  name                 = "billing_service"
+  name                 = "${var.name_prefix}/billing-service"
   image_tag_mutability = "MUTABLE"
 
   image_scanning_configuration {
@@ -204,14 +223,14 @@ resource "aws_ecr_repository" "billing_service" {
 }
 
 resource "aws_cloudwatch_log_group" "billing_service" {
-  name              = "/ecs/billing_service"
+  name              = "/ecs/${var.name_prefix}-billing-service"
   retention_in_days = 14
 
   tags = merge(local.tags, { System = "Billing Service", Team = "Payments team" })
 }
 
 resource "aws_iam_role" "billing_service_task" {
-  name = "canvas-billing-service-task"
+  name = "${var.name_prefix}-billing-service-task"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -229,7 +248,7 @@ resource "aws_iam_role" "billing_service_task" {
 }
 
 resource "aws_security_group" "billing_service" {
-  name        = "canvas-billing-service"
+  name        = "${var.name_prefix}-billing-service"
   description = "Security group for Billing Service."
   vpc_id      = var.vpc_id
 
@@ -291,7 +310,7 @@ resource "aws_ecs_task_definition" "billing_service" {
 }
 
 resource "aws_ecs_service" "billing_service" {
-  name            = "billing_service"
+  name            = "${var.name_prefix}-billing-service"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.billing_service.arn
   desired_count   = 1
@@ -307,14 +326,14 @@ resource "aws_ecs_service" "billing_service" {
 }
 
 resource "aws_db_subnet_group" "orders_db" {
-  name       = "canvas-orders-db"
+  name       = "${var.name_prefix}-orders-db"
   subnet_ids = var.private_subnet_ids
 
   tags = merge(local.tags, { System = "Orders DB" })
 }
 
 resource "aws_security_group" "orders_db" {
-  name        = "canvas-orders-db"
+  name        = "${var.name_prefix}-orders-db"
   description = "Security group for Orders DB."
   vpc_id      = var.vpc_id
 
@@ -329,7 +348,7 @@ resource "aws_security_group" "orders_db" {
 }
 
 resource "aws_db_instance" "orders_db" {
-  identifier                  = "canvas-orders-db"
+  identifier                  = "${var.name_prefix}-orders-db"
   engine                      = "postgres"
   instance_class              = "db.t4g.micro"
   allocated_storage           = 20
@@ -343,13 +362,13 @@ resource "aws_db_instance" "orders_db" {
   publicly_accessible         = false
   deletion_protection         = true
   skip_final_snapshot         = false
-  final_snapshot_identifier   = "canvas-orders-db-final"
+  final_snapshot_identifier   = "${var.name_prefix}-orders-db-final"
 
   tags = merge(local.tags, { System = "Orders DB" })
 }
 
 resource "aws_sqs_queue" "events_queue_dlq" {
-  name                      = "canvas-events-queue-dlq"
+  name                      = "${var.name_prefix}-events-queue-dlq"
   message_retention_seconds = 1209600
   sqs_managed_sse_enabled   = true
 
@@ -357,7 +376,7 @@ resource "aws_sqs_queue" "events_queue_dlq" {
 }
 
 resource "aws_sqs_queue" "events_queue" {
-  name                      = "canvas-events-queue"
+  name                      = "${var.name_prefix}-events-queue"
   message_retention_seconds = 345600
   sqs_managed_sse_enabled   = true
   redrive_policy = jsonencode({
@@ -369,7 +388,7 @@ resource "aws_sqs_queue" "events_queue" {
 }
 
 resource "aws_ecr_repository" "queue_worker" {
-  name                 = "queue_worker"
+  name                 = "${var.name_prefix}/queue-worker"
   image_tag_mutability = "MUTABLE"
 
   image_scanning_configuration {
@@ -380,14 +399,14 @@ resource "aws_ecr_repository" "queue_worker" {
 }
 
 resource "aws_cloudwatch_log_group" "queue_worker" {
-  name              = "/ecs/queue_worker"
+  name              = "/ecs/${var.name_prefix}-queue-worker"
   retention_in_days = 14
 
   tags = merge(local.tags, { System = "Queue Worker" })
 }
 
 resource "aws_iam_role" "queue_worker_task" {
-  name = "canvas-queue-worker-task"
+  name = "${var.name_prefix}-queue-worker-task"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -405,7 +424,7 @@ resource "aws_iam_role" "queue_worker_task" {
 }
 
 resource "aws_security_group" "queue_worker" {
-  name        = "canvas-queue-worker"
+  name        = "${var.name_prefix}-queue-worker"
   description = "Security group for Queue Worker."
   vpc_id      = var.vpc_id
 
@@ -453,7 +472,7 @@ resource "aws_ecs_task_definition" "queue_worker" {
 }
 
 resource "aws_ecs_service" "queue_worker" {
-  name            = "queue_worker"
+  name            = "${var.name_prefix}-queue-worker"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.queue_worker.arn
   desired_count   = 1
@@ -469,7 +488,7 @@ resource "aws_ecs_service" "queue_worker" {
 }
 
 resource "aws_s3_bucket" "receipts_bucket" {
-  bucket_prefix = "receipts-bucket-"
+  bucket_prefix = "${var.name_prefix}-receipts-bucket-"
 
   tags = merge(local.tags, { System = "Receipts Bucket" })
 }
@@ -510,7 +529,7 @@ resource "aws_vpc_security_group_ingress_rule" "checkout_api_to_orders_db" {
 }
 
 resource "aws_iam_role_policy" "checkout_api_access" {
-  name = "canvas-checkout-api-access"
+  name = "${var.name_prefix}-checkout-api-access"
   role = aws_iam_role.checkout_api_task.id
   policy = jsonencode({
     Version = "2012-10-17"
@@ -525,7 +544,7 @@ resource "aws_iam_role_policy" "checkout_api_access" {
 }
 
 resource "aws_iam_role_policy" "billing_service_access" {
-  name = "canvas-billing-service-access"
+  name = "${var.name_prefix}-billing-service-access"
   role = aws_iam_role.billing_service_task.id
   policy = jsonencode({
     Version = "2012-10-17"
@@ -545,7 +564,7 @@ resource "aws_iam_role_policy" "billing_service_access" {
 }
 
 resource "aws_iam_role_policy" "queue_worker_access" {
-  name = "canvas-queue-worker-access"
+  name = "${var.name_prefix}-queue-worker-access"
   role = aws_iam_role.queue_worker_task.id
   policy = jsonencode({
     Version = "2012-10-17"

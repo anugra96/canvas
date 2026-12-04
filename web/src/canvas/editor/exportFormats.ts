@@ -76,7 +76,7 @@ export function exportFormats({
     const terraform = fileFormat(
       'terraform',
       'Terraform (AWS)',
-      'AWS infrastructure as main.tf; run terraform plan and apply.',
+      'AWS main.tf; you provide the VPC, subnets, container images, and HTTPS certificates.',
       '.tf',
     )
     return [

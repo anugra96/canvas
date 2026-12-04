@@ -60,6 +60,7 @@ export const ISSUE_TIERS: Record<ProfileIssueCode, IssueTier> = {
   aws_queue_no_consumer: 'design',
   aws_public_entry_missing: 'design',
   aws_name_collision: 'integrity',
+  aws_name_too_long: 'integrity',
   aws_database_engine: 'design',
   aws_service_discovery_missing: 'design',
 }

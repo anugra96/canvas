@@ -250,6 +250,10 @@ const ISSUE_COPY: Record<CanvasProfileIssue['code'], { label: string; why: strin
     label: 'AWS name collision',
     why: 'Rename one card so their Terraform names differ.',
   },
+  aws_name_too_long: {
+    label: 'AWS name too long',
+    why: 'Shorten the card name to 30 characters or fewer.',
+  },
   aws_database_engine: {
     label: 'Database engine not PostgreSQL',
     why: 'Phase 1 exports PostgreSQL only.',

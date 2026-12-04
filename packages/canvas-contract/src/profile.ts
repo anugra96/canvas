@@ -104,6 +104,7 @@ export const PROFILE_ISSUE_CODES = [
   'aws_queue_no_consumer',
   'aws_public_entry_missing',
   'aws_name_collision',
+  'aws_name_too_long',
   'aws_database_engine',
   'aws_service_discovery_missing',
 ] as const
