@@ -942,7 +942,6 @@ function schedulerResources(resource_: DeploymentResource): string[] {
         attributes(2, [['mode', str('OFF')]]),
       ]),
       target,
-      attributes(1, [['tags', tagsValue(resource_)]]),
     ]),
   ]
 }

@@ -396,6 +396,8 @@ describe('Terraform export', () => {
     expect(schedule).toMatch(/mode\s+= "OFF"/)
     expect(schedule).toMatch(new RegExp(`arn\\s+= ${targetArn.replaceAll('.', '\\.')}`))
     expect(schedule).toMatch(new RegExp(`role_arn\\s+= aws_iam_role\\.${name}_schedule\\.arn`))
+    // aws_scheduler_schedule has no tags argument; terraform validate rejects it.
+    expect(schedule).not.toMatch(/^\s*tags\s*=/m)
 
     const role = resourceBlock(output, 'aws_iam_role', `${name}_schedule`)
     expect(role).toMatch(new RegExp(`name\\s+= "\\$\\{var\\.name_prefix\\}-${dashed}-schedule"`))
