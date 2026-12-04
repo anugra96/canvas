@@ -57,7 +57,6 @@ const TIER_CODES: Record<IssueTier, ProfileIssueCode[]> = {
     'aws_queue_no_consumer',
     'aws_public_entry_missing',
     'aws_database_engine',
-    'aws_service_discovery_missing',
   ],
   publish: [
     'missing_required_field',

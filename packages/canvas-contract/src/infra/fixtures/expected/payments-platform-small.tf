@@ -37,7 +37,7 @@ variable "name_prefix" {
 }
 
 variable "vpc_id" {
-  description = "VPC for the deployed resources."
+  description = "VPC for the deployed resources. It needs DNS support and DNS hostnames for service discovery."
   type        = string
 }
 

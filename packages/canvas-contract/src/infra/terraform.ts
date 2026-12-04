@@ -281,7 +281,7 @@ function environmentValue(
     return expr(`aws_lambda_function.${wiring.to}.function_name`)
   }
   const port = wiring.port ?? DEPLOYMENT_CONTAINER_PORT
-  return expr(`"http://\${aws_ecs_service.${wiring.to}.name}:${port}"`)
+  return expr(`"http://\${aws_service_discovery_service.${wiring.to}.name}.\${aws_service_discovery_private_dns_namespace.main.name}:${port}"`)
 }
 
 function environmentObject(entries: Array<[string, HclValue]>): HclValue {
@@ -380,9 +380,48 @@ function containerResources(
           ['assign_public_ip', raw('false')],
         ]),
       ]),
+      serviceDiscoveryTargets(plan).some((target) => target.name === resource_.name)
+        ? block(1, 'service_registries', [
+          attributes(2, [
+            ['registry_arn', expr(`aws_service_discovery_service.${resource_.name}.arn`)],
+            ['container_name', str(resource_.name)],
+            ['container_port', raw(String(resource_.port ?? DEPLOYMENT_CONTAINER_PORT))],
+          ]),
+        ])
+        : undefined,
       attributes(1, [['tags', tagsValue(resource_)]]),
     ]),
   ]
+}
+
+function serviceDiscoveryTargets(plan: DeploymentPlan): DeploymentResource[] {
+  const called = new Set(
+    plan.wiring.filter((wiring) => wiring.type === 'service').map((wiring) => wiring.to),
+  )
+  return plan.resources.filter((resource_) => (
+    resource_.type === 'container'
+    && (resource_.kind === 'service' || resource_.kind === 'api')
+    && called.has(resource_.name)
+  ))
+}
+
+function serviceDiscoveryServiceBlock(resource_: DeploymentResource): string {
+  return resource('aws_service_discovery_service', resource_.name, [
+    attributes(1, [['name', str(dashed(resource_.name))]]),
+    block(1, 'dns_config', [
+      attributes(2, [
+        ['namespace_id', expr('aws_service_discovery_private_dns_namespace.main.id')],
+        ['routing_policy', str('MULTIVALUE')],
+      ]),
+      block(2, 'dns_records', [
+        attributes(3, [
+          ['ttl', raw('10')],
+          ['type', str('A')],
+        ]),
+      ]),
+    ]),
+    attributes(1, [['tags', tagsValue(resource_)]]),
+  ])
 }
 
 function lambdaNeedsVpc(name: string, plan: DeploymentPlan): boolean {
@@ -705,7 +744,11 @@ export function exportTerraform(
 
   sections.push(variable('region', 'AWS region for the deployment.', 'string', 'us-east-1'))
   sections.push(namePrefixVariable(deploymentNamePrefix(options.title)))
-  sections.push(variable('vpc_id', 'VPC for the deployed resources.', 'string'))
+  sections.push(variable(
+    'vpc_id',
+    'VPC for the deployed resources. It needs DNS support and DNS hostnames for service discovery.',
+    'string',
+  ))
   sections.push(variable(
     'private_subnet_ids',
     'Private subnets for ECS tasks, databases, and VPC Lambdas. They need outbound access to AWS APIs (a NAT gateway or VPC endpoints) for SQS, S3, Secrets Manager, and ECR.',
@@ -730,6 +773,21 @@ export function exportTerraform(
   sections.push(block(0, 'locals', [
     attributes(1, [['tags', obj([['Canvas', str(options.title)]])]]),
   ]))
+
+  const discoveryTargets = serviceDiscoveryTargets(plan)
+  if (discoveryTargets.length > 0) {
+    sections.push(resource('aws_service_discovery_private_dns_namespace', 'main', [
+      attributes(1, [
+        ['name', expr(`"\${var.name_prefix}.internal"`)],
+        ['description', str(`Service discovery for ${options.title}.`)],
+        ['vpc', expr('var.vpc_id')],
+      ]),
+      attributes(1, [['tags', tagsValue()]]),
+    ]))
+    for (const target of discoveryTargets) {
+      sections.push(serviceDiscoveryServiceBlock(target))
+    }
+  }
 
   if (plan.resources.some((resource_) => resource_.type === 'container')) {
     sections.push(resource('aws_ecs_cluster', 'main', [

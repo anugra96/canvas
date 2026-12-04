@@ -75,7 +75,6 @@ export const DEPLOYMENT_ISSUE_CODES = [
   'aws_name_collision',
   'aws_name_too_long',
   'aws_database_engine',
-  'aws_service_discovery_missing',
 ] as const
 
 export type DeploymentIssueCode = (typeof DEPLOYMENT_ISSUE_CODES)[number]
@@ -375,18 +374,6 @@ export function buildDeploymentPlan(
       'aws_queue_no_consumer',
       'warning',
       `Queue "${resource.cardName}" has no worker that uses it.`,
-      resource.nodeId,
-    ))
-  }
-
-  for (const resource of planned) {
-    if (resource.type !== 'container') continue
-    if (resource.kind !== 'service' && resource.kind !== 'api') continue
-    if (!wiring.some((entry) => entry.type === 'service' && entry.to === resource.name)) continue
-    issues.push(issue(
-      'aws_service_discovery_missing',
-      'warning',
-      `"${resource.cardName}" is called by other systems; Phase 1 sets ${resource.name.toUpperCase()}_URL to its ECS service name, which does not resolve until service discovery is added.`,
       resource.nodeId,
     ))
   }

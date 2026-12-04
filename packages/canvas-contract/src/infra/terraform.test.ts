@@ -112,6 +112,19 @@ function smallCanvas(): JsonCanvas {
   }
 }
 
+function apiCanvas(): JsonCanvas {
+  return {
+    nodes: [
+      system('ecs-api', 'api', 'Checkout API'),
+      system('lambda-api', 'api', 'Public API', { runsOn: 'lambda' }),
+      system('billing', 'service', 'Billing Service'),
+      system('idle', 'service', 'Idle Service'),
+      system('orders', 'service', 'Orders Service'),
+    ],
+    edges: [edge('orders-billing', 'orders', 'billing')],
+  }
+}
+
 describe('Terraform export', () => {
   it('writes the hand-checked payments platform main.tf', () => {
     expect(exportTerraform(smallCanvas(), { title: 'Payments platform' }))
@@ -147,6 +160,26 @@ describe('Terraform export', () => {
 
     expect(header.startsWith('# Set these before terraform apply:\n')).toBe(true)
     expect(listed.sort()).toEqual(required.sort())
+  })
+
+  it('publishes only called ECS services through service discovery', () => {
+    const output = exportTerraform(apiCanvas(), { title: 'Payments platform' })
+
+    expect([...output.matchAll(/resource "aws_service_discovery_private_dns_namespace" "main"/g)])
+      .toHaveLength(1)
+    expect(resourceBlock(output, 'aws_service_discovery_private_dns_namespace', 'main'))
+      .toMatch(/name\s+= "\$\{var\.name_prefix\}\.internal"/)
+    expect([...output.matchAll(/resource "aws_service_discovery_service"/g)]).toHaveLength(1)
+    expect(output).toContain('resource "aws_service_discovery_service" "billing_service"')
+    expect(output).not.toContain('resource "aws_service_discovery_service" "idle_service"')
+    expect(resourceBlock(output, 'aws_service_discovery_service', 'billing_service'))
+      .toMatch(/name\s+= "billing-service"/)
+    expect(resourceBlock(output, 'aws_ecs_service', 'billing_service')).toContain('service_registries {')
+    expect(resourceBlock(output, 'aws_ecs_service', 'idle_service')).not.toContain('service_registries')
+    expect(resourceBlock(output, 'aws_ecs_service', 'orders_service')).not.toContain('service_registries')
+    expect(resourceBlock(output, 'aws_ecs_task_definition', 'orders_service')).toContain(
+      '"http://${aws_service_discovery_service.billing_service.name}.${aws_service_discovery_private_dns_namespace.main.name}:8080"',
+    )
   })
 
   it('wires Lambda networking, invocation, and ingress only where needed', () => {

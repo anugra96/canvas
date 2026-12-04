@@ -62,7 +62,6 @@ export const ISSUE_TIERS: Record<ProfileIssueCode, IssueTier> = {
   aws_name_collision: 'integrity',
   aws_name_too_long: 'integrity',
   aws_database_engine: 'design',
-  aws_service_discovery_missing: 'design',
 }
 
 export const MODE_TIERS: Record<ReviewMode, ReadonlySet<IssueTier>> = {

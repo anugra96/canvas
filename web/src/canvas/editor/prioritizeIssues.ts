@@ -66,7 +66,6 @@ const CODE_WEIGHT: Record<CanvasProfileIssue['code'], number> = {
   aws_name_collision: 92,
   aws_name_too_long: 93,
   aws_database_engine: 53,
-  aws_service_discovery_missing: 49,
 }
 
 function nodeType(node: CanvasFlowNode | undefined): string {
