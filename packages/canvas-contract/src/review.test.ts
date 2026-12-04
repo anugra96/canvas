@@ -27,6 +27,7 @@ const TIER_CODES: Record<IssueTier, ProfileIssueCode[]> = {
     'sqlite_name_collision',
     'aws_name_collision',
     'aws_name_too_long',
+    'aws_schedule_invalid',
   ],
   design: [
     'missing_relation_type',

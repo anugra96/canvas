@@ -239,9 +239,12 @@ describe('profile canvas validation', () => {
 
     const awsIssues = validateProfileCanvas(canvas, SYSTEMS_PROFILE, DEFAULT_ONTOLOGY)
     expect(awsIssues).toContainEqual(expect.objectContaining({
-      code: 'aws_not_exported',
+      code: 'aws_schedule_invalid',
+      severity: 'error',
       nodeId: 'job',
+      fieldKey: 'schedule',
     }))
+    expect(awsIssues.map((issue) => issue.code)).not.toContain('aws_not_exported')
 
     const withoutPlatform: JsonCanvas = {
       ...canvas,

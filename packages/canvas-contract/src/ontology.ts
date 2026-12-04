@@ -181,7 +181,18 @@ export const DEFAULT_ONTOLOGY: Ontology = {
           defaultValue: 'ecs_fargate',
           showWhen: {
             field: 'kind',
-            values: ['service', 'api', 'worker'],
+            values: ['service', 'api', 'worker', 'job'],
+            platform: 'aws',
+          },
+        },
+        {
+          key: 'schedule',
+          label: 'Schedule',
+          type: 'text',
+          placeholder: 'rate(1 day) or cron(0 3 * * ? *)',
+          showWhen: {
+            field: 'kind',
+            values: ['job'],
             platform: 'aws',
           },
         },

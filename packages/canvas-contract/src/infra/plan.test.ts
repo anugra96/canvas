@@ -65,7 +65,8 @@ describe('deployment resource mapping', () => {
     { kind: 'queue', type: 'queue', issue: 'aws_queue_no_consumer' },
     { kind: 'storage', type: 'storage' },
     { kind: 'external', type: 'external' },
-    { kind: 'job', issue: 'aws_not_exported' },
+    { kind: 'job', type: 'container', runtime: 'ecs_fargate', issue: 'aws_schedule_invalid' },
+    { kind: 'job', runsOn: 'lambda', type: 'lambda', runtime: 'lambda', issue: 'aws_schedule_invalid' },
     { kind: 'cli' },
   ]
 
@@ -162,6 +163,13 @@ describe('deployment wiring from uses lines', () => {
       wiring: { type: 'queue_consume', env: ['EVENTS_QUEUE_QUEUE_URL'], eventSourceMapping: false },
     },
     {
+      name: 'queue send from a job',
+      fromKind: 'job',
+      toKind: 'queue',
+      toName: 'Events Queue',
+      wiring: { type: 'queue_send', env: ['EVENTS_QUEUE_QUEUE_URL'] },
+    },
+    {
       name: 'queue consume on Lambda',
       fromKind: 'worker',
       fromRunsOn: 'lambda',
@@ -241,7 +249,7 @@ describe('deployment wiring from uses lines', () => {
     expect(result.wiring).toEqual([])
   })
 
-  it('creates no wiring to cards the plan does not deploy', () => {
+  it('creates no wiring into job or cli cards', () => {
     const result = plan({
       nodes: [
         system('from', 'service', 'Caller'),
@@ -407,6 +415,38 @@ describe('deployment plan issues', () => {
     expect(result.resources).toHaveLength(1)
     expect(result.issues.map((issue) => issue.code)).not.toContain('aws_database_engine')
     expect(result.issues.map((issue) => issue.code)).not.toContain('aws_not_exported')
+  })
+
+  describe('job schedules', () => {
+    const cases: Array<{ name: string; schedule?: string; invalid: boolean }> = [
+      { name: 'blank', schedule: '', invalid: true },
+      { name: 'plain text', schedule: 'daily', invalid: true },
+      { name: 'rate', schedule: 'rate(1 day)', invalid: false },
+      { name: 'cron with surrounding space', schedule: ' cron(0 3 * * ? *) ', invalid: false },
+      { name: 'at', schedule: 'at(2027-01-01T00:00:00)', invalid: false },
+    ]
+
+    it.each(cases)('reports $name as invalid only when it is not a schedule', ({ schedule, invalid }) => {
+      const fields: Record<string, string> = { runsOn: 'ecs_fargate' }
+      if (schedule !== undefined) fields.schedule = schedule
+      const result = plan({
+        nodes: [system('job', 'job', 'Nightly job', fields)],
+        edges: [],
+      }, title)
+
+      expect(result.resources).toHaveLength(1)
+      expect(result.resources[0]).toMatchObject({ kind: 'job', type: 'container' })
+      const scheduleIssues = result.issues.filter((entry) => entry.code === 'aws_schedule_invalid')
+      if (invalid) {
+        expect(scheduleIssues).toContainEqual(expect.objectContaining({
+          severity: 'error',
+          nodeId: 'job',
+          fieldKey: 'schedule',
+        }))
+      } else {
+        expect(scheduleIssues).toEqual([])
+      }
+    })
   })
 
   it('reports a card name longer than 30 characters as an error and leaves it out', () => {

@@ -153,6 +153,7 @@ describe('AWS review presentation', () => {
     ['aws_name_collision', 'AWS name collision'],
     ['aws_name_too_long', 'AWS name too long'],
     ['aws_database_engine', 'Database engine not PostgreSQL'],
+    ['aws_schedule_invalid', 'Invalid job schedule'],
   ]
 
   it.each(AWS_CODES)('presents %s under the AWS category', (code, label) => {

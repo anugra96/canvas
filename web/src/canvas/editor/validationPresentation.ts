@@ -254,6 +254,10 @@ const ISSUE_COPY: Record<CanvasProfileIssue['code'], { label: string; why: strin
     label: 'Database engine not PostgreSQL',
     why: 'Phase 1 exports PostgreSQL only.',
   },
+  aws_schedule_invalid: {
+    label: 'Invalid job schedule',
+    why: 'Use a rate(...), cron(...), or at(...) schedule.',
+  },
 }
 
 export function profileIssueCopy(code: CanvasProfileIssue['code']): { label: string; why: string } {

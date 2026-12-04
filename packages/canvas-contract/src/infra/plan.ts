@@ -75,6 +75,7 @@ export const DEPLOYMENT_ISSUE_CODES = [
   'aws_name_collision',
   'aws_name_too_long',
   'aws_database_engine',
+  'aws_schedule_invalid',
 ] as const
 
 export type DeploymentIssueCode = (typeof DEPLOYMENT_ISSUE_CODES)[number]
@@ -84,6 +85,7 @@ export interface DeploymentIssue {
   severity: 'warning' | 'error'
   message: string
   nodeId: string
+  fieldKey?: string
 }
 
 export interface DeploymentPlan {
@@ -104,7 +106,7 @@ const SYSTEM_KINDS: readonly DeploymentSystemKind[] = [
   'storage',
 ]
 
-const COMPUTE_KINDS = new Set<DeploymentSystemKind>(['service', 'api', 'worker'])
+const COMPUTE_KINDS = new Set<DeploymentSystemKind>(['service', 'api', 'worker', 'job'])
 
 const COMPUTE_TYPES = new Set<DeploymentResourceType>(['container', 'lambda'])
 
@@ -157,6 +159,10 @@ function runtimeFor(fields: Record<string, string | number | null>): DeploymentR
   return runsOn === 'lambda' ? 'lambda' : 'ecs_fargate'
 }
 
+export function isDeploymentScheduleValid(value: string): boolean {
+  return /^(?:rate|cron|at)\(.+\)$/.test(value.trim())
+}
+
 function httpUrlFor(fields: Record<string, string | number | null>): string | undefined {
   const value = fields.url == null ? '' : String(fields.url).trim()
   if (!value) return undefined
@@ -203,8 +209,9 @@ function issue(
   severity: DeploymentIssue['severity'],
   message: string,
   nodeId: string,
+  fieldKey?: string,
 ): DeploymentIssue {
-  return { code, severity, message, nodeId }
+  return { code, severity, message, nodeId, ...(fieldKey ? { fieldKey } : {}) }
 }
 
 export function buildDeploymentPlan(
@@ -228,7 +235,20 @@ export function buildDeploymentPlan(
     const base = { nodeId: node.id, kind, name, cardName, ...(team ? { team } : {}) }
 
     if (COMPUTE_KINDS.has(kind)) {
-      const runtime = runtimeFor(fieldsOf(node))
+      const fields = fieldsOf(node)
+      const runtime = runtimeFor(fields)
+      if (kind === 'job') {
+        const schedule = fields.schedule == null ? '' : String(fields.schedule).trim()
+        if (!isDeploymentScheduleValid(schedule)) {
+          issues.push(issue(
+            'aws_schedule_invalid',
+            'error',
+            `Scheduled job "${cardName}" needs a schedule like rate(1 day) or cron(0 3 * * ? *).`,
+            node.id,
+            'schedule',
+          ))
+        }
+      }
       resources.push({
         ...base,
         type: runtime === 'lambda' ? 'lambda' : 'container',
@@ -276,14 +296,6 @@ export function buildDeploymentPlan(
       continue
     }
 
-    if (kind === 'job') {
-      issues.push(issue(
-        'aws_not_exported',
-        'warning',
-        `System "${cardName}" is a job; Phase 1 does not export scheduled jobs.`,
-        node.id,
-      ))
-    }
   }
 
   for (const resource of resources) {

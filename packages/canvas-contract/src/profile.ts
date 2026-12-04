@@ -105,6 +105,7 @@ export const PROFILE_ISSUE_CODES = [
   'aws_name_collision',
   'aws_name_too_long',
   'aws_database_engine',
+  'aws_schedule_invalid',
 ] as const
 
 export type ProfileIssueCode = (typeof PROFILE_ISSUE_CODES)[number]
@@ -388,6 +389,7 @@ export function validateProfileCanvas(
       severity: issue.severity,
       message: issue.message,
       nodeId: issue.nodeId,
+      ...(issue.fieldKey ? { fieldKey: issue.fieldKey } : {}),
     })))
   }
 

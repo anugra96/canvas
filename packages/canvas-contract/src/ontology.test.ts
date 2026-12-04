@@ -31,7 +31,7 @@ describe('default ontology', () => {
     expect(kind?.options).toContain('storage')
   })
 
-  it('shows Runs on only for compute kinds on an AWS canvas', () => {
+  it('shows Runs on and Schedule only for the job and compute kinds on an AWS canvas', () => {
     const system = findEntityType(DEFAULT_ONTOLOGY, 'system')
     const runsOn = system?.fields.find((field) => field.key === 'runsOn')
     expect(runsOn).toMatchObject({
@@ -40,25 +40,51 @@ describe('default ontology', () => {
       defaultValue: 'ecs_fargate',
       showWhen: {
         field: 'kind',
-        values: ['service', 'api', 'worker'],
+        values: ['service', 'api', 'worker', 'job'],
         platform: 'aws',
       },
     })
-    if (!runsOn) return
+    const schedule = system?.fields.find((field) => field.key === 'schedule')
+    expect(schedule).toMatchObject({
+      label: 'Schedule',
+      type: 'text',
+      placeholder: 'rate(1 day) or cron(0 3 * * ? *)',
+      showWhen: {
+        field: 'kind',
+        values: ['job'],
+        platform: 'aws',
+      },
+    })
+    if (!runsOn || !schedule) return
 
-    const cases: Array<{ kind: string; platform?: 'aws'; visible: boolean }> = [
+    const runsOnCases: Array<{ kind: string; platform?: 'aws'; visible: boolean }> = [
       { kind: 'database', platform: 'aws', visible: false },
       { kind: 'queue', platform: 'aws', visible: false },
+      { kind: 'job', visible: false },
+      { kind: 'job', platform: 'aws', visible: true },
       { kind: 'service', visible: false },
       { kind: 'service', platform: 'aws', visible: true },
       { kind: 'api', platform: 'aws', visible: true },
       { kind: 'worker', platform: 'aws', visible: true },
     ]
 
-    for (const item of cases) {
+    for (const item of runsOnCases) {
       expect(
         ontologyFieldVisible(runsOn, { kind: item.kind }, item.platform),
-        `${item.kind} on ${item.platform ?? 'no platform'}`,
+        `Runs on for ${item.kind} on ${item.platform ?? 'no platform'}`,
+      ).toBe(item.visible)
+    }
+
+    const scheduleCases: Array<{ kind: string; platform?: 'aws'; visible: boolean }> = [
+      { kind: 'job', platform: 'aws', visible: true },
+      { kind: 'job', visible: false },
+      { kind: 'service', platform: 'aws', visible: false },
+    ]
+
+    for (const item of scheduleCases) {
+      expect(
+        ontologyFieldVisible(schedule, { kind: item.kind }, item.platform),
+        `Schedule for ${item.kind} on ${item.platform ?? 'no platform'}`,
       ).toBe(item.visible)
     }
   })
