@@ -135,6 +135,7 @@ describe('deployment wiring from uses lines', () => {
     fromKind: string
     fromRunsOn?: string
     toKind: string
+    toRunsOn?: string
     toName: string
     wiring: Record<string, unknown>
   }> = [
@@ -189,6 +190,23 @@ describe('deployment wiring from uses lines', () => {
       wiring: { type: 'service', env: ['BILLING_SERVICE_URL'], port: 8080 },
     },
     {
+      name: 'Lambda service target from a container',
+      fromKind: 'service',
+      toKind: 'service',
+      toRunsOn: 'lambda',
+      toName: 'Billing Service',
+      wiring: { type: 'invoke', env: ['BILLING_SERVICE_FUNCTION_NAME'] },
+    },
+    {
+      name: 'Lambda service target from a Lambda',
+      fromKind: 'service',
+      fromRunsOn: 'lambda',
+      toKind: 'service',
+      toRunsOn: 'lambda',
+      toName: 'Billing Service',
+      wiring: { type: 'invoke', env: ['BILLING_SERVICE_FUNCTION_NAME'] },
+    },
+    {
       name: 'external target',
       fromKind: 'service',
       toKind: 'external',
@@ -197,11 +215,11 @@ describe('deployment wiring from uses lines', () => {
     },
   ]
 
-  it.each(cases)('wires $name', ({ fromKind, fromRunsOn, toKind, toName, wiring }) => {
+  it.each(cases)('wires $name', ({ fromKind, fromRunsOn, toKind, toRunsOn, toName, wiring }) => {
     const result = plan({
       nodes: [
         system('from', fromKind, 'Caller', fromRunsOn ? { runsOn: fromRunsOn } : {}),
-        system('to', toKind, toName),
+        system('to', toKind, toName, toRunsOn ? { runsOn: toRunsOn } : {}),
       ],
       edges: [edge('uses', 'from', 'to')],
     }, title)

@@ -56,6 +56,7 @@ export type DeploymentWiringType =
   | 'queue_consume'
   | 'storage'
   | 'service'
+  | 'invoke'
   | 'external'
 
 export interface DeploymentWiring {
@@ -320,13 +321,21 @@ export function buildDeploymentPlan(
     } else if (to.type === 'storage') {
       entry = { type: 'storage', from: from.name, to: to.name, env: [`${to.name.toUpperCase()}_BUCKET`] }
     } else if (to.kind === 'service' || to.kind === 'api') {
-      entry = {
-        type: 'service',
-        from: from.name,
-        to: to.name,
-        env: [`${to.name.toUpperCase()}_URL`],
-        port: to.port ?? DEPLOYMENT_CONTAINER_PORT,
-      }
+      const prefix = to.name.toUpperCase()
+      entry = to.type === 'lambda'
+        ? {
+          type: 'invoke',
+          from: from.name,
+          to: to.name,
+          env: [`${prefix}_FUNCTION_NAME`],
+        }
+        : {
+          type: 'service',
+          from: from.name,
+          to: to.name,
+          env: [`${prefix}_URL`],
+          port: to.port ?? DEPLOYMENT_CONTAINER_PORT,
+        }
     } else if (to.type === 'external') {
       entry = { type: 'external', from: from.name, to: to.name, env: [`${to.name.toUpperCase()}_URL`] }
     }

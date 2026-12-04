@@ -51,11 +51,12 @@ identifiers; a collision is a Review error.
 
 | Line | Effect |
 | --- | --- |
-| A uses database D | ingress 5432 from A to D; env `D_HOST`, `D_SECRET_ARN`; A may read D's managed secret |
+| A uses database D | ingress 5432 from A to D; env `D_HOST`, `D_SECRET_ARN`; A may read D's managed secret; a Lambda caller joins the VPC with its own security group and VPC access |
 | A uses queue Q (A is not a worker) | A may send to Q; env `Q_QUEUE_URL` |
 | worker W uses queue Q | W may receive and delete from Q; Lambda: event source mapping |
 | A uses storage S | A may get and put objects in S; env `S_BUCKET` |
-| A uses service or api B | ingress from A to B on B's port; env `B_URL` (Phase 2: service discovery) |
+| A uses service or api B on ECS | ingress from A to B on B's port; env `B_URL` (Phase 2: service discovery); a Lambda caller joins the VPC with its own security group and VPC access |
+| A uses service or api B on Lambda | env `B_FUNCTION_NAME`; A may invoke `aws_lambda_function.B`; no ingress rule |
 | A uses external E | env `E_URL` from variable `e_url` |
 | other relations | no infrastructure |
 

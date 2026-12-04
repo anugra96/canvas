@@ -17,6 +17,7 @@ type HclValue =
   | { kind: 'call'; name: string; argument: HclValue }
 
 const ECS_TASK_EXECUTION_POLICY_ARN = 'arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy'
+const LAMBDA_VPC_ACCESS_POLICY_ARN = 'arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole'
 
 function expr(text: string): HclValue {
   return { kind: 'expr', text }
@@ -219,13 +220,12 @@ function securityGroupBlock(resource_: DeploymentResource): string {
 function environmentFor(
   name: string,
   plan: DeploymentPlan,
-  byName: Map<string, DeploymentResource>,
 ): Array<[string, HclValue]> {
   const entries: Array<[string, HclValue]> = []
   for (const wiring of plan.wiring) {
     if (wiring.from !== name) continue
     for (const key of wiring.env) {
-      entries.push([key, environmentValue(wiring, key, byName)])
+      entries.push([key, environmentValue(wiring, key)])
     }
   }
   return entries
@@ -234,7 +234,6 @@ function environmentFor(
 function environmentValue(
   wiring: DeploymentWiring,
   key: string,
-  byName: Map<string, DeploymentResource>,
 ): HclValue {
   if (wiring.type === 'database') {
     return key.endsWith('_SECRET_ARN')
@@ -250,11 +249,10 @@ function environmentValue(
   if (wiring.type === 'external') {
     return expr(`var.${wiring.to}_url`)
   }
-  const target = byName.get(wiring.to)
-  const port = wiring.port ?? DEPLOYMENT_CONTAINER_PORT
-  if (target?.type === 'lambda') {
-    return expr(`"http://\${aws_lambda_function.${wiring.to}.function_name}"`)
+  if (wiring.type === 'invoke') {
+    return expr(`aws_lambda_function.${wiring.to}.function_name`)
   }
+  const port = wiring.port ?? DEPLOYMENT_CONTAINER_PORT
   return expr(`"http://\${aws_ecs_service.${wiring.to}.name}:${port}"`)
 }
 
@@ -299,9 +297,8 @@ function containerDefinition(
 function containerResources(
   resource_: DeploymentResource,
   plan: DeploymentPlan,
-  byName: Map<string, DeploymentResource>,
 ): string[] {
-  const env = environmentFor(resource_.name, plan, byName)
+  const env = environmentFor(resource_.name, plan)
   return [
     resource('aws_ecr_repository', resource_.name, [
       attributes(1, [
@@ -356,14 +353,20 @@ function containerResources(
   ]
 }
 
+function lambdaNeedsVpc(name: string, plan: DeploymentPlan): boolean {
+  return plan.wiring.some((wiring) => (
+    wiring.from === name && (wiring.type === 'database' || wiring.type === 'service')
+  ))
+}
+
 function lambdaResources(
   resource_: DeploymentResource,
   plan: DeploymentPlan,
-  byName: Map<string, DeploymentResource>,
 ): string[] {
-  const env = environmentFor(resource_.name, plan, byName)
+  const env = environmentFor(resource_.name, plan)
   const functionName = `canvas-${dashed(resource_.name)}`
-  return [
+  const inVpc = lambdaNeedsVpc(resource_.name, plan)
+  const resources = [
     roleBlock(
       resource_.name,
       `canvas-${dashed(resource_.name)}-role`,
@@ -390,21 +393,39 @@ function lambdaResources(
         ]))],
       ]),
     ]),
-    resource('aws_lambda_function', resource_.name, [
-      attributes(1, [
-        ['function_name', str(functionName)],
-        ['role', expr(`aws_iam_role.${resource_.name}.arn`)],
-        ['package_type', str('Image')],
-        ['image_uri', expr(`var.${resource_.name}_image`)],
-        ['timeout', raw('30')],
-        ['memory_size', raw('512')],
-      ]),
-      block(1, 'environment', [
-        attributes(2, [['variables', environmentObject(env)]]),
-      ]),
-      attributes(1, [['tags', tagsValue(resource_)]]),
-    ]),
   ]
+  if (inVpc) resources.push(securityGroupBlock(resource_))
+  resources.push(resource('aws_lambda_function', resource_.name, [
+    attributes(1, [
+      ['function_name', str(functionName)],
+      ['role', expr(`aws_iam_role.${resource_.name}.arn`)],
+      ['package_type', str('Image')],
+      ['image_uri', expr(`var.${resource_.name}_image`)],
+      ['timeout', raw('30')],
+      ['memory_size', raw('512')],
+    ]),
+    inVpc
+      ? block(1, 'vpc_config', [
+        attributes(2, [
+          ['subnet_ids', expr('var.private_subnet_ids')],
+          ['security_group_ids', list([expr(`aws_security_group.${resource_.name}.id`)], true)],
+        ]),
+      ])
+      : undefined,
+    block(1, 'environment', [
+      attributes(2, [['variables', environmentObject(env)]]),
+    ]),
+    attributes(1, [['tags', tagsValue(resource_)]]),
+  ]))
+  if (inVpc) {
+    resources.push(resource('aws_iam_role_policy_attachment', `${resource_.name}_vpc_access`, [
+      attributes(1, [
+        ['role', expr(`aws_iam_role.${resource_.name}.name`)],
+        ['policy_arn', str(LAMBDA_VPC_ACCESS_POLICY_ARN)],
+      ]),
+    ]))
+  }
+  return resources
 }
 
 function databaseResources(resource_: DeploymentResource): string[] {
@@ -534,6 +555,11 @@ function policyStatements(
         actions: ['s3:GetObject', 's3:PutObject'],
         resources: [expr(`"\${aws_s3_bucket.${wiring.to}.arn}/*"`)],
       })
+    } else if (wiring.type === 'invoke') {
+      statements.push({
+        actions: ['lambda:InvokeFunction'],
+        resources: [expr(`aws_lambda_function.${wiring.to}.arn`)],
+      })
     }
   }
   return statements
@@ -571,7 +597,8 @@ function ingressBlocks(
     const from = byName.get(wiring.from)
     const to = byName.get(wiring.to)
     if (!from || !to) continue
-    if (from.type !== 'container') continue
+    if (from.type === 'lambda' && !lambdaNeedsVpc(from.name, plan)) continue
+    if (from.type !== 'container' && from.type !== 'lambda') continue
     if (wiring.type === 'database' && to.type !== 'database') continue
     if (wiring.type === 'service' && to.type !== 'container') continue
     const port = wiring.type === 'database' ? 5432 : wiring.port ?? DEPLOYMENT_CONTAINER_PORT
@@ -671,9 +698,9 @@ export function exportTerraform(
 
   for (const resource_ of plan.resources) {
     if (resource_.type === 'container') {
-      sections.push(...containerResources(resource_, plan, byName))
+      sections.push(...containerResources(resource_, plan))
     } else if (resource_.type === 'lambda') {
-      sections.push(...lambdaResources(resource_, plan, byName))
+      sections.push(...lambdaResources(resource_, plan))
     } else if (resource_.type === 'database') {
       sections.push(...databaseResources(resource_))
     } else if (resource_.type === 'queue') {
